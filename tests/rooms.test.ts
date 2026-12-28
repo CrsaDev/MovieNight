@@ -145,84 +145,13 @@ test('only tied leaders are eligible, and everyone sees the same automatic draw'
     assert.equal((await p('sync')).result,end.result)
   }
 })
-async function runoff(n:number){
-  const {visitors,initial:{deck}}=await setup(settings,n)
-  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
-  const second=await visitors[0]('sync')
-  // Only the first two movies get everybody's approval.
-  await Promise.all(visitors.map((p,i)=>ballot(p,id=>i!==0||id!==deck[2])))
-  const result=await visitors[0]('sync')
-  assert.equal(result.phase,'runoff')
-  assert.equal(result.round,second.round+1)
-  assert.deepEqual(result.finalists?.toSorted(),deck.slice(0,2).sort())
-  assert.equal(result.ballots,0)
-  return {visitors,deck,round:result.round}
-}
-test('private runoff, one vote each, most voted film wins',async()=>{
-  const {visitors:[a,b,c,d,e],deck,round}=await runoff(5)
-  await assert.rejects(a('pick',{round,id:deck[2]}))
-  await assert.rejects(a('pick',{round:round-1,id:deck[0]}))
-  await assert.rejects(a('leave'))
-  const mine=await a('pick',{round,id:deck[0]})
-  assert.equal(mine.pick,deck[0])
-  assert.equal((await a('sync')).pick,deck[0])
-  await assert.rejects(a('pick',{round,id:'random'}))
-  const peer=await b('sync')
-  assert.equal(peer.pick,undefined)
-  assert.equal(peer.ballots,1)
-  assert.ok(!JSON.stringify(peer.people).includes('pick'))
-  await Promise.all([b,c,d,e].map((p,i)=>p('pick',{round,id:[deck[0],deck[1],deck[0],'random'][i]})))
-  const end=await b('sync')
+test('unanimous tie ends directly after the second round',async()=>{
+  const {visitors,initial:{round}}=await setup()
+  for(let i=0;i<2;i++)await Promise.all(visitors.map(p=>ballot(p,()=>true)))
+  const end=await visitors[1]('sync')
   assert.equal(end.phase,'finished')
-  assert.equal(end.reason,'ballot')
-  assert.equal(end.result,deck[0])
-  assert.equal((await a('again')).phase,'waiting')
-  assert.equal((await a('start')).pick,undefined)
-})
-test('Random wins a plurality and draws only from the unanimous finalists',async()=>{
-  const {visitors,deck,round}=await runoff(4)
-  await Promise.all(visitors.map((p,i)=>p('pick',{round,id:['random','random',deck[0],deck[1]][i]})))
-  const end=await visitors[0]('sync')
-  assert.equal(end.reason,'lottery')
-  assert.ok(deck.slice(0,2).includes(end.result))
-  for(const p of visitors)assert.equal((await p('sync')).result,end.result)
-})
-test('tied movie choices resolve without host intervention or another vote',async()=>{
-  const {visitors,deck,round}=await runoff(5)
-  await Promise.all(visitors.map((p,i)=>p('pick',{round,id:i===4?'random':deck[i%2]})))
-  const end=await visitors[0]('sync')
-  assert.equal(end.reason,'tiedBallot')
-  assert.ok(deck.slice(0,2).includes(end.result))
-  await assert.rejects(visitors[0]('resolve',{round,id:deck[0]}))
-  for(const p of visitors)assert.equal((await p('sync')).result,end.result)
-})
-test('a tie with Random can select either option and is persisted once',async t=>{
-  for(const draw of [false,true]){
-    const {visitors:[a,b],deck,round}=await runoff(2)
-    await a('pick',{round,id:deck[0]})
-    const rng=t.mock.method(Math,'random',()=>draw?0:0.99)
-    const end=await b('pick',{round,id:'random'})
-    rng.mock.restore()
-    assert.equal(end.reason,draw?'tiedLottery':'tiedBallot')
-    assert.ok(draw?deck.slice(0,2).includes(end.result):end.result===deck[0])
-    assert.equal((await a('sync')).result,end.result)
-  }
-})
-test('disconnect timeout releases a pending ballot',()=>{
-  const r=createRoom('ABCDEF',{type:'create',name:'A',settings})
-  const [a]=r.members
-  change(r,{type:'join',name:'B'})
-  change(r,{type:'join',name:'C'})
-  change(r,{type:'start',token:a.token})
-  for(let i=0;i<2;i++)for(const p of r.members){
-    for(const id of p.order!)change(r,{type:'vote',round:r.round,token:p.token,id,yes:true})
-  }
-  assert.equal(r.phase,'runoff')
-  for(const p of r.members.slice(1))change(r,{type:'pick',token:p.token,round:r.round,id:r.deck[0]})
-  a.seen-=76000
-  change(r,{type:'sync',token:r.members[1].token})
-  assert.equal(r.phase,'finished')
-  assert.equal(r.result,r.deck[0])
+  assert.equal(end.round,round+1)
+  assert.equal(end.reason,'random')
 })
 test('short shared lists preserve the selected count per person and deduplicate nominations',async()=>{
   const ids=movies.slice(0,8).map(m=>m.id)

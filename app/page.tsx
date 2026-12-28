@@ -36,15 +36,15 @@ export default function App(){
     }catch{}
   },[])
   useEffect(()=>{
-    if((lastPhase.current==='voting'||lastPhase.current==='runoff')&&r?.phase==='waiting'){
+    if(lastPhase.current==='voting'&&r?.phase==='waiting'){
       done()
       notice('Sei rimasto da solo. Invita un amico per ricominciare.')
     }
     lastPhase.current=r?.phase
     if(!r && (page==='leave'||page==='edit'||page==='detail'))setPage(null)
-    if(r && (r.phase==='voting'||r.phase==='runoff') && (page==='leave'||page==='lists'))done()
+    if(r && r.phase==='voting' && (page==='leave'||page==='lists'))done()
     if(r && r.phase!=='waiting'&&page==='edit')setPage(null)
-    if(r?.phase==='finished'||(page==='detail'&&(r?.phase==='voting'||r?.phase==='runoff'))){setPage(null);setPrevious(null)}
+    if(r?.phase==='finished'||(page==='detail'&&r?.phase==='voting')){setPage(null);setPrevious(null)}
   },[r?.phase,r?.round])
   function show(next:Screen|null){
     game.clearError()
