@@ -1,24 +1,20 @@
 import {build,context} from 'esbuild'
-import {cpSync,rmSync,copyFileSync} from 'node:fs'
+import {readFileSync,cpSync,rmSync,copyFileSync} from 'node:fs'
 
-const url=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'')
-const key=(process.env.SUPABASE_PUBLISHABLE_KEY||'').trim()
-const preview=(process.env.PREVIEW_API||'').trim()
-if(Boolean(url)!==Boolean(key))throw Error('Imposta sia SUPABASE_URL sia SUPABASE_PUBLISHABLE_KEY.')
-if(url){
-  if(!/^https:\/\/[\w.-]+$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url))
+const project=JSON.parse(readFileSync('supabase.public.json','utf8'))
+const overrideURL=(process.env.SUPABASE_URL||'').trim()
+const overrideKey=(process.env.SUPABASE_PUBLISHABLE_KEY||'').trim()
+if(Boolean(overrideURL)!==Boolean(overrideKey))throw Error('Imposta entrambe le variabili pubbliche Supabase.')
+const url=(overrideURL||project.url).replace(/\/+$/,'')
+const key=overrideKey||project.publishableKey
+if(!/^https:\/\/[\w.-]+$|^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url))
     throw Error('SUPABASE_URL deve essere la sola origine del progetto.')
-  const legacyAnon=()=>{
+const legacyAnon=()=>{
     try{return JSON.parse(Buffer.from(key.split('.')[1],'base64url')).role==='anon'}catch{return false}
   }
-  if(!/^sb_publishable_[\w-]+$/.test(key)&&!legacyAnon())
+if(!/^sb_publishable_[\w-]+$/.test(key)&&!legacyAnon())
     throw Error('Utilizza solo una chiave pubblicabile o anon. Le chiavi segrete sono vietate.')
-  console.log('Backend Supabase')
-}else if(preview){
-  console.warn('Configurazione Supabase assente. Anteprima con API del sito esistente.')
-}else{
-  throw Error('Configura le due variabili pubbliche Supabase come descritto nel README.')
-}
+console.log('Backend Supabase')
 rmSync('dist',{recursive:true,force:true})
 cpSync('public','dist',{recursive:true})
 copyFileSync('app/globals.css','dist/style.css')
@@ -26,7 +22,6 @@ const config={
   entryPoints:['app/main.tsx'],bundle:true,jsx:'automatic',minify:true,outfile:'dist/app.js',
   define:{
     SUPABASE_URL:JSON.stringify(url),SUPABASE_PUBLISHABLE_KEY:JSON.stringify(key),
-    PREVIEW_API:JSON.stringify(url?'':preview),
   },
 }
 if(process.argv.includes('--dev')){

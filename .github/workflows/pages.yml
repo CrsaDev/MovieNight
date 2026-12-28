@@ -34,8 +34,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          # Only used until both public Supabase settings are configured.
-          PREVIEW_API: https://cineluna-serata.balancedchar8.chatgpt.site/api
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
@@ -50,7 +48,7 @@ jobs:
           persist-credentials: false
       - uses: supabase/setup-cli@3c2f5e2ae34c34e428e8e206e2c4d21fa2d20fbf
         with:
-          version: latest
+          version: 3.8.0
       - name: Pubblica database e funzione
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -59,15 +57,15 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           set -euo pipefail
+          SUPABASE_URL=${SUPABASE_URL:-$(jq -r .url supabase.public.json)}
           [[ "$SUPABASE_URL" =~ ^https://([a-z0-9]+)\.supabase\.co/?$ ]] || exit 1
           ref="${BASH_REMATCH[1]}"
           : "${SUPABASE_ACCESS_TOKEN:?}" "${SUPABASE_DB_PASSWORD:?}"
-          supabase link --project-ref "$ref"
-          supabase db push --linked --yes
+          supabase db push --remote="$ref" --yes
           if [[ -n "$TMDB_API_KEY" ]]; then
-            supabase secrets set "TMDB_API_KEY=$TMDB_API_KEY" --project-ref "$ref"
+            supabase secrets set "TMDB_API_KEY=$TMDB_API_KEY" --remote="$ref" --yes
           fi
-          supabase functions deploy movienight --project-ref "$ref" --use-api
+          supabase functions deploy movienight --remote="$ref" --yes --use-api
 
   publish:
     needs: [build, backend]

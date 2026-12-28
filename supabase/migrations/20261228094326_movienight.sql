@@ -10,22 +10,24 @@ create table if not exists movienight.rooms (
 create index if not exists rooms_expiry on movienight.rooms(expires);
 alter table movienight.rooms enable row level security;
 revoke all on movienight.rooms from public, anon, authenticated;
+grant usage on schema movienight to service_role;
+grant select, insert, update, delete on movienight.rooms to service_role;
 
 create or replace function public.mn_read(p_code text)
-returns jsonb language sql stable security definer set search_path = '' as $$
+returns jsonb language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object('version', version, 'expires', expires, 'state', state::text)
   from movienight.rooms where code = p_code
 $$;
 
 create or replace function public.mn_prune(p_now bigint)
-returns void language sql security definer set search_path = '' as $$
+returns void language sql security invoker set search_path = '' as $$
   delete from movienight.rooms where expires <= p_now
 $$;
 
 -- An outdated writer returns false and the Edge Function replays the action
 -- on the newest state. Never replace a room that has reused the same code.
 create or replace function public.mn_write(p_code text, p_expected integer, p_value jsonb, p_channel uuid)
-returns boolean language plpgsql security definer set search_path = '' as $$
+returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   next_state jsonb := (p_value->>'state')::jsonb;
   next_expiry bigint := (p_value->>'expires')::bigint;

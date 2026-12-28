@@ -17,13 +17,13 @@ test('PostgreSQL: roles, concurrent actions, revisions, expiry and room isolatio
   await db.exec(`
     create role anon;
     create role authenticated;
-    create role service_role;
+    create role service_role bypassrls;
     create schema realtime;
     create table realtime.events(payload jsonb, event text, topic text, private boolean);
     create function realtime.send(jsonb,text,text,boolean) returns void language sql
       as 'insert into realtime.events values ($1,$2,$3,$4)';
   `)
-  const sql=readFileSync('supabase/migrations/20261228000000_movienight.sql','utf8')
+  const sql=readFileSync('supabase/migrations/20261228094326_movienight.sql','utf8')
   await db.exec(sql)
   await db.exec(sql)
   for(const role of ['anon','authenticated']){

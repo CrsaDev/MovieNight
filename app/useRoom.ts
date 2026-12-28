@@ -5,7 +5,7 @@ import type {Action,Snapshot} from '../supabase/functions/_shared/lib/game'
 
 type Session={code:string;token:string}
 type Reply={token?:string;room?:Snapshot|null;error?:string;status?:number}
-const sessionKey='movienight.session.'+(supabase?'supabase':'preview')
+const sessionKey='movienight.session.supabase'
 const request=async(a:Action):Promise<Reply>=>{
   const res=await api('room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(a),cache:'no-store',signal:AbortSignal.timeout(24000)})
   if(!res.headers.get('content-type')?.includes('json'))throw Error()
@@ -39,11 +39,11 @@ export function useRoom(notice:(text:string)=>void,openInvite:(code:string)=>voi
     if(!session)return
     let stopped=false, polling=false, pending=false, subscribed=false
     let acknowledged=0, last=0
-    let channel:ReturnType<NonNullable<typeof supabase>['channel']>|undefined
+    let channel:ReturnType<(typeof supabase)['channel']>|undefined
     const action={type:'sync',...session}
 
     function listen(topic:string){
-      if(!supabase||channel||!topic)return
+      if(channel||!topic)return
       channel=supabase.channel('mn:'+topic)
         .on('broadcast',{event:'changed'},({payload})=>{
           if(!stopped && payload?.version>acknowledged)void poll()
@@ -91,7 +91,7 @@ export function useRoom(notice:(text:string)=>void,openInvite:(code:string)=>voi
     return ()=>{
       stopped=true
       clearInterval(pulse)
-      if(channel)void supabase?.removeChannel(channel)
+      if(channel)void supabase.removeChannel(channel)
       document.removeEventListener('visibilitychange',wake)
       window.removeEventListener('online',wake)
     }
