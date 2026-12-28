@@ -1,11 +1,11 @@
 import { byId, genres, genrePool, type Genre, type Movie, isRemote } from './catalog.ts'
 
 export type Settings = { mode: 'classic' | 'fast'; trending?:boolean; genres:Genre[]; list: null | {name:string;ids:string[]}; limit:number }
-type Player = { order?:string[]; id:string; token:string; name:string; seen:number; cursor:number; likes:string[] }
+type Player = { pick?:string; order?:string[]; id:string; token:string; name:string; seen:number; cursor:number; likes:string[] }
 export type Room = {
-  code:string; channel:string; members:Player[]; settings:Settings; phase:'waiting'|'voting'|'finished'
+  code:string; channel:string; members:Player[]; settings:Settings; phase:'waiting'|'voting'|'runoff'|'finished'
   stage?:1|2; films?:Movie[]; source?:'tmdb'|'local'|'list'|'mixed';
-  deck:string[]; result:string; reason:''|'quick'|'agreed'|'draw'|'popular'|'none'|'random'|'allSkipped'; round:number
+  deck:string[]; result:string; reason:''|'quick'|'agreed'|'draw'|'popular'|'none'|'random'|'ballot'|'lottery'|'tiedBallot'|'tiedLottery'|'allSkipped'; round:number
 }
 export type Action = { type:string; name?:string; settings?:Settings; code?:string; token?:string; id?:string; yes?:boolean; round?:number }
 export class GameError extends Error {
@@ -48,7 +48,7 @@ export function shuffle<T>(ids:T[]){
 function shared(r:Room){return r.deck.filter(id=>r.members.every(p=>p.likes.includes(id)))}
 function ready(p:Player){return Date.now()-p.seen < 40000}
 function clearVotes(r:Room){
-  for(const p of r.members){p.order=[];p.likes=[];p.cursor=0}
+  for(const p of r.members){p.order=[];p.likes=[];p.cursor=0;delete p.pick}
   r.result='';r.reason='';r.deck=[];r.phase='waiting';r.stage=1;r.films=[];r.source=undefined
 }
 function finish(r:Room,id:string,reason:Room['reason']){r.phase='finished';r.result=id;r.reason=reason}
@@ -80,7 +80,24 @@ function deal(r:Room,personal=false){
   r.phase='voting'
 }
 
+// Random is a ballot option with the same weight as a movie. Resolve an
+// option tie first, then draw from the full shortlist only if Random wins.
+function resolveBallot(r:Room){
+  if(!r.members.every(p=>p.pick))return
+  const counts=new Map<string,number>()
+  for(const {pick} of r.members){
+    if(pick)counts.set(pick,(counts.get(pick)??0)+1)
+  }
+  const highest=Math.max(...counts.values())
+  const leaders=[...counts.keys()].filter(option=>counts.get(option)===highest)
+  const winner=shuffle(leaders)[0]
+  const tied=leaders.length>1
+  if(winner==='random')return finish(r,shuffle(r.deck)[0],tied?'tiedLottery':'lottery')
+  finish(r,winner,tied?'tiedBallot':'ballot')
+}
+
 function evaluate(r:Room){
+  if(r.phase==='runoff')return resolveBallot(r)
   if(r.phase!=='voting')return
   const fast=r.settings.mode==='fast'
   if(fast){
@@ -112,6 +129,13 @@ function evaluate(r:Room){
   // The committed room state is the single source of the draw for all clients.
   const best=Math.max(...scores.values())
   const leaders=r.deck.filter(id=>scores.get(id)===best)
+  if(best===r.members.length && leaders.length>1){
+    // Freeze the shortlist even if a player disconnects during the ballot.
+    r.phase='runoff'
+    r.deck=leaders
+    r.round++
+    return
+  }
   if(leaders.length>1)return finish(r,shuffle(leaders)[0],'random')
   finish(r,leaders[0],best===r.members.length?'agreed':'popular')
 }
@@ -134,7 +158,7 @@ export function change(r:Room,a:Action,prepared?:Selection){
   const isHost=p===r.members[0]
   if(a.type==='sync'){
     const now=Date.now()
-    const active=r.phase==='voting'
+    const active=r.phase==='voting'||r.phase==='runoff'
     const expired=active && r.members.some(m=>m!==p && now-m.seen>=75000)
     if(!expired && now-p.seen<12000)return {token:p.token,dirty:false}
     p.seen=now
@@ -181,6 +205,11 @@ export function change(r:Room,a:Action,prepared?:Selection){
     if(a.yes)p.likes.push(a.id)
     p.cursor++
     evaluate(r)
+  } else if(a.type==='pick'){
+    check(r.phase==='runoff' && a.round===r.round && !p.pick && typeof a.id==='string' &&
+      (a.id==='random'||r.deck.includes(a.id)),'Voto non valido o già registrato.')
+    p.pick=a.id
+    resolveBallot(r)
   } else if(a.type==='again'){
     check(isHost && r.phase==='finished')
     clearVotes(r)
@@ -192,9 +221,11 @@ export function view(r:Room,token:string,version:number){
   const me=member(r,token)
   const {code,settings,phase,deck,result,reason,round}=r
   const order=me.order??deck
-  const visible=new Set([...order.slice(me.cursor,me.cursor+2),result])
+  const ballot=phase==='runoff'
+  const visible=new Set(ballot?deck:[...order.slice(me.cursor,me.cursor+2),result])
   return {
     code,version,channel:r.channel,settings,phase,deck:me.order??deck,result,reason,round,me:me.id,cursor:me.cursor,
+    ...(ballot?{finalists:deck,pick:me.pick,ballots:r.members.filter(p=>p.pick).length}:{}),
     stage:r.stage||1,films:(r.films||[]).filter(f=>visible.has(f.id)),source:r.source,
     people:r.members.map(p=>({id:p.id,name:p.name,online:ready(p),total:(p.order??deck).length,cursor:p.cursor})),
   }

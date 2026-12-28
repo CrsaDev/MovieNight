@@ -398,3 +398,15 @@ dialog:has(.cinema){width:100%;margin:auto auto 0;border-radius:24px 24px 0 0}
 @keyframes fillBar{from{transform:scaleX(var(--previous))}to{transform:scaleX(1)}}
 @keyframes revealPoster{from{opacity:0;transform:translateY(14px) scale(.92) rotate(-2deg)}to{opacity:1;transform:none}}
 @keyframes toastIn{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+
+.ballot{gap:16px;animation:appear .32s ease both}
+.ballot p{font-size:.97rem}
+.voteCount,.ballotCheck{background:var(--soft);border-radius:20px;color:#dacfff}
+.voteCount{white-space:nowrap;padding:6px 11px;font-size:.81rem}
+.ballot .lottery[aria-pressed=true]{color:var(--accent);border-color:var(--accent);opacity:1}
+.candidate{padding:5px 0;border-bottom:1px solid var(--line)}
+.candidate .filmRow{min-width:0;gap:12px}
+.candidate .filmRow span{min-width:0}
+.candidate .btn{flex:none;border-radius:13px}
+.ballotCheck{padding:10px;animation:twinkle .32s both}
+@media(max-width:375px){.ballot h2{font-size:1.35rem}.voteCount{padding:5px 8px}.candidate .short{padding:0 12px}}

@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState, type CSSProperties} from 'react'
-import {Bookmark, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, X, Zap} from 'lucide-react'
+import {Bookmark, Check, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, X, Zap} from 'lucide-react'
 import {amount,type Snapshot} from '../supabase/functions/_shared/lib/game'
 import {duration,movieById,poster,type Movie} from '../supabase/functions/_shared/lib/catalog'
 import type {Send} from './useRoom'
@@ -86,7 +86,7 @@ function Voting({r,send,busy,detail,blocked}:Props){
     <Players r={r} send={send} busy={busy}/>
   </section>
   return <section className="voting">
-    <div className="row spread progress"><span>{r.settings.mode==='fast'?'Veloce':r.stage===1?'Round 1 · I tuoi film':'Round 2 · Voto finale'}</span><span>Film {r.cursor+1} di {r.deck.length}</span></div>
+    <div className="row spread progress"><span>{r.settings.mode==='fast'?'Veloce':r.stage===1?'Round 1 · I tuoi film':'Round 2 · Film del gruppo'}</span><span>Film {r.cursor+1} di {r.deck.length}</span></div>
     <div className="bar"><span style={{width:100*(r.cursor+1)/r.deck.length+'%','--previous':r.cursor/(r.cursor+1)} as CSSProperties}/></div>
     <div className="deck">
       {r.deck[r.cursor+1]&&<img alt="" className="nextCard" src={poster(r.deck[r.cursor+1])}/>}
@@ -116,7 +116,44 @@ function Voting({r,send,busy,detail,blocked}:Props){
     {(r.source==='local'||r.source==='mixed')&&<small className="hint center">{r.source==='local'?'Catalogo locale · TMDB non disponibile':'TMDB e catalogo locale'}</small>}
   </section>
 }
+function Runoff({r,busy,send,detail}:Props){
+  const count=r.ballots??0
+  const voted=!!r.pick
+  const choose=(id:string)=>send({type:'pick',id})
+  return <section className="panel stack ballot">
+    <div className="row spread">
+      <h2>Spareggio <Glints/></h2>
+      <small className="voteCount" aria-live="polite">{count} su {r.people.length} voti</small>
+    </div>
+    <p role="status">{voted?'Voto registrato. Aspettiamo gli altri.':
+      'Questi film piacciono a tutti. Vota il tuo preferito o lascia la scelta al caso.'}</p>
+    <button className="btn full secondary lottery" aria-pressed={r.pick==='random'} disabled={busy||voted} onClick={()=>choose('random')}>
+      <Shuffle/>Casuale {r.pick==='random'&&<Check/>}
+    </button>
+    <div className="finalists">
+      {r.finalists?.map(id=>{
+        const movie=movieById(id)
+        return <div key={id} className="row candidate">
+          <button className="filmRow" aria-label={'Trama di '+movie.title} onClick={()=>detail(movie)}>
+            <img src={poster(id)} loading="lazy" alt=""/>
+            <span>{movie.title}<small>{movie.year} · Trama</small></span>
+          </button>
+          {voted ? r.pick===id&&<span className="ballotCheck" aria-label="Il tuo voto"><Check/></span> :
+            <button className="btn primary short" aria-label={'Vota '+movie.title} disabled={busy} onClick={()=>choose(id)}>Vota</button>}
+        </div>
+      })}
+    </div>
+    <small className="center">{r.people.some(p=>!p.online)?
+      'Dopo 75 secondi la votazione prosegue senza chi è offline.':
+      'Vince l’opzione più votata. In caso di parità sorteggiamo tra le opzioni in testa.'}</small>
+  </section>
+}
+
 const reasons={
+  ballot:'Ha vinto la votazione finale.',
+  lottery:'Ha vinto Casuale. Il film è stato estratto tra tutti i finalisti.',
+  tiedBallot:'Il sorteggio tra le opzioni a pari merito ha scelto questo film.',
+  tiedLottery:'Il sorteggio ha scelto Casuale. Il film è stato estratto tra tutti i finalisti.',
   quick:'Il primo sì di tutti!',agreed:'Ha messo tutti d’accordo!',
   popular:'Ha ricevuto più sì degli altri film.',
   random:'Sorteggiato tra i film con più sì, a pari merito.',
@@ -144,12 +181,13 @@ function Result({r,busy,send,detail,toggle,stored,show}:Props){
 }
 function Interlude({r,duration}:{r:Snapshot;duration:number}){
   const final=r.phase==='finished'
-  const draw=final&&['random','draw','allSkipped'].includes(r.reason)
+  const tie=['random','tiedBallot','tiedLottery'].includes(r.reason)
+  const draw=final&&(tie||['lottery','draw','allSkipped'].includes(r.reason))
   const fast=r.settings.mode==='fast'
   const second=r.stage===2
-  const label=final?(r.reason==='random'?'Parità':draw?'Sorteggio':'Risultato'):fast?'Veloce':'Round '+r.stage
-  const title=final?(draw?'Estraiamo il film…':'Ci siamo!'):second?'Voto finale':'Si comincia!'
-  const subtitle=final?(r.reason==='random'?'Tra i titoli a pari merito':draw?'Una scelta per la serata':'Il film di stasera è…'):
+  const label=final?(tie?'Parità':draw?'Sorteggio':'Risultato'):fast?'Veloce':'Round '+r.stage
+  const title=final?(draw?'Estraiamo il film…':'Ci siamo!'):second?'Film del gruppo':'Si comincia!'
+  const subtitle=final?(tie?'Tra le opzioni a pari merito':r.reason==='lottery'?'Ha vinto Casuale':draw?'Una scelta per la serata':'Il film di stasera è…'):
     second?(r.deck.length===1?'Un solo film da votare':'Votate le '+r.deck.length+' proposte del gruppo'):
     r.deck.length+' film'+(fast?' · Vince il primo sì di tutti':' a testa · Tieni quelli che ti ispirano')
   return <section className={'interlude'+(draw?' drawing':'')} style={{'--duration':duration+'ms'} as CSSProperties} role="status">
@@ -189,6 +227,7 @@ export function PlayRoom(props:Props){
     <div className="stage">
       {intro?<Interlude key={scene} r={r} duration={duration}/>:
         r.phase==='waiting'?<Lobby {...props}/>:
+        r.phase==='runoff'?<Runoff {...props}/>:
         r.phase==='voting'?<Voting key={r.round+'-'+r.cursor} {...props}/>:<Result {...props}/>}
     </div>
   </main>
