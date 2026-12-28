@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.dev.vars*
+*.pem
+*.key
+*service-account*.json
+*firebase-adminsdk*.json
+.firebase/
+.wrangler/
+firebase-debug*.log
+*.tsbuildinfo
+.DS_Store
