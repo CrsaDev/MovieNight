@@ -21,6 +21,8 @@ const store:Store={
       return next
     },undefined,false)
     if(expected&&next&&tx.snapshot.val()===null)return false
+    // Concurrent transactions can observe a speculative version before get() catches up.
+    if(!tx.committed)await new Promise(resolve=>setTimeout(resolve,35+Math.random()*90))
     return tx.committed
   },
   async prune(now){

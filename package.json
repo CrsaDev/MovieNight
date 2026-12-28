@@ -12,7 +12,8 @@
     "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev --local",
     "deploy": "npm test && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "build:firebase": "node firebase-build.mjs",
-    "deploy:firebase": "npm test && npm run build:firebase && firebase deploy --only database,functions:movienight,hosting"
+    "deploy:firebase": "npm test && npm run build:firebase && firebase deploy --only database,functions:movienight,hosting",
+    "test:firebase": "npm run build:firebase && firebase emulators:exec --project demo-movienight --only database \"node functions/emulator-test.cjs\""
   },
   "dependencies": {
     "react": "19.2.6",

@@ -48,6 +48,8 @@ npm run build:firebase
 3. Inserisci il valore solo al prompt del comando per il segreto. Con `firebase use` controlla il progetto selezionato. Per pubblicare, quando sei pronto, esegui `npm run deploy:firebase`. Il comando esegue test, build e deploy di regole, funzioni e Hosting. Usa il link web.app stampato dalla CLI.
 4. Su due telefoni apri il nuovo dominio, crea una stanza, scegli Trending e verifica che entrambi vedano lo stesso risultato. Le regole negano la lettura dello stato e ogni scrittura diretta dal client. Solo il numero di versione di una singola stanza è leggibile per notificare aggiornamenti via EventSource. Il server con Admin SDK convalida i voti e usa transazioni. In assenza di notifiche il client risincronizza via HTTP.
 
+Per collaudare la variante senza un progetto reale installa la CLI Firebase, Java 21 e le dipendenze in entrambe le cartelle con i comandi npm ci indicati sopra. Esegui `npm run test:firebase`. Il comando usa un progetto demo, avvia un database locale e verifica le regole di lettura, due giri con voti concorrenti, il sorteggio e la chiusura della stanza. Per questo test non serve una chiave TMDB.
+
 [Guida Firebase](https://firebase.google.com/docs/functions/get-started) · [Segreti](https://firebase.google.com/docs/functions/config-env)
 
 ### GitHub Pages opzionale

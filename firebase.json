@@ -1,10 +1,37 @@
 {
-  "database":{"rules":"database.rules.json"},
-  "functions":[{"source":"functions","codebase":"movienight","runtime":"nodejs22",
-    "ignore":["node_modules",".git","*.log","main.ts",".env*"]}],
-  "hosting":{
-    "public":"dist",
-    "ignore":["firebase.json","**/.*","**/node_modules/**"],
-    "rewrites":[{"source":"/api/**","function":{"functionId":"movieNight","region":"europe-west1"}}]
+  "database": {
+    "rules": "database.rules.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "movienight",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log",
+        "main.ts",
+        ".env*",
+        "emulator-test.cjs"
+      ]
+    }
+  ],
+  "hosting": {
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "function": {
+          "functionId": "movieNight",
+          "region": "europe-west1"
+        }
+      }
+    ]
   }
 }
