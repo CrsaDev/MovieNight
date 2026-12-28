@@ -1,0 +1,12 @@
+{
+ "rules":{
+   ".read":false,
+   ".write":false,
+   "rooms":{
+     ".indexOn":["expires"],
+     "$code":{
+       "version":{".read":"$code.matches(/^[A-Z2-9]{6}$/)"}
+     }
+   }
+ }
+}

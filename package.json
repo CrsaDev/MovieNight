@@ -1,0 +1,27 @@
+{
+  "name": "movienight",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --import tsx --test tests/rooms.test.ts",
+    "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev --local",
+    "deploy": "npm test && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "build:firebase": "node firebase-build.mjs",
+    "deploy:firebase": "npm test && npm run build:firebase && firebase deploy --only database,functions:movienight,hosting"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "lucide-react": "1.31.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3",
+    "tsx": "4.21.0",
+    "wrangler": "4.92.0"
+  }
+}
