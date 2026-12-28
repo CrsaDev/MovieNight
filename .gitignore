@@ -32,8 +32,6 @@ yarn-error.log*
 *.pem
 
 # Checkout-local tool state
-/.wrangler/
-/.sites-runtime/
 
 # Workspace scaffolding and publication archives
 /.agents/
@@ -47,8 +45,6 @@ node_modules/
 dist/
 .env*
 *.key
-*service-account*.json
-*firebase-adminsdk*.json
-.firebase/
-firebase-debug*.log
-functions/index.cjs
+
+/supabase/.temp/
+/supabase/.branches/

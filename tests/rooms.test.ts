@@ -1,26 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync,existsSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-import { handleRoom } from '../worker/room'
-import { amount, type Action, type Settings, type Snapshot } from '../lib/game'
-import { movies, genrePool } from '../lib/catalog'
+import { existsSync } from 'node:fs'
+import type { Row, Store } from '../supabase/functions/_shared/service.ts'
+import { endpoint } from '../supabase/functions/_shared/http.ts'
+import { amount, type Action, type Settings, type Snapshot } from '../supabase/functions/_shared/lib/game'
+import { movies, genrePool } from '../supabase/functions/_shared/lib/catalog'
 
-function database() {
-  const sql=new DatabaseSync(':memory:')
-  sql.exec(readFileSync('drizzle/0000_natural_synch.sql','utf8'))
-  return {prepare:(q:string)=>({bind:(...args:(string|number)[])=>({
-    first:async()=>sql.prepare(q).get(...args),
-    run:async()=>({meta:{changes:sql.prepare(q).run(...args).changes}}),
-  })})} as unknown as D1Database
+function database():Store {
+  const rows=new Map<string,Row>()
+  return {
+    async prune(now){for(const [code,row] of rows)if(row.expires<=now)rows.delete(code)},
+    async read(code){return rows.get(code)??null},
+    async write(code,expected,next,channel){
+      const current=rows.get(code)
+      if((current?.version??0)!==expected||current&&JSON.parse(current.state).channel!==channel)return false
+      if(next)rows.set(code,next)
+      else rows.delete(code)
+      return true
+    },
+  }
 }
-function client(db:D1Database){
+function client(db:Store){
+  const handleRoom=endpoint(db,'','https://example.test')
   let token='',code=''
   return async(type:string,data:Partial<Action>={})=>{
     const response=await handleRoom(new Request('https://example.test/api/room',{
       method:'POST',headers:{origin:'https://example.test','content-type':'application/json'},
       body:JSON.stringify({type,token,code,...data})
-    }),{DB:db})
+    }))
     const result=await response.json() as {room:Snapshot;error?:string;token:string}
     if(result.error)throw new Error(result.error)
     token=result.token
@@ -181,7 +188,7 @@ test('leaving transfers control; the last remaining member waits for company',as
 
 
 test('TMDB weekly and discover, Italian metadata, unique IDs, secret excluded',async t=>{
-  const {prepare,catalogResponse}=await import('../worker/tmdb')
+  const {prepare,catalogResponse}=await import('../supabase/functions/_shared/tmdb.ts')
   const calls:URL[]=[]
   t.mock.method(globalThis,'fetch',async(url:URL)=>{
     calls.push(url)

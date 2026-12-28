@@ -6,8 +6,8 @@ import {Home,Modal,Lists,Guide,Details} from './ui'
 import {Join,Setup,defaults} from './setup'
 import {PlayRoom} from './play'
 import {useRoom} from './useRoom'
-import {byId,remember,isRemote,watchId,type Movie,type FilmList} from '../lib/catalog'
-import type {Settings} from '../lib/game'
+import {byId,remember,isRemote,watchId,type Movie,type FilmList} from '../supabase/functions/_shared/lib/catalog'
+import type {Settings} from '../supabase/functions/_shared/lib/game'
 
 type Screen='create'|'edit'|'join'|'help'|'lists'|'leave'|'detail'
 const titles={create:'Crea stanza',edit:'Modifica stanza',join:'Entra con codice',help:'Come funziona',lists:'Le mie liste',leave:'Esci dalla stanza?',detail:'Dettagli del film'}

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState, type ReactNode} from 'react'
 import {ArrowDownToLine, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Clapperboard, Heart, ListPlus, LogIn, Plus, Search, Share2, Shuffle, Trash2, Users, X} from 'lucide-react'
 import {fetchMovies} from './api'
-import {isRemote,remember,movies, movieById, byId, normalize, poster, duration, type FilmList, type Movie,watchId} from '../lib/catalog'
+import {isRemote,remember,movies, movieById, byId, normalize, poster, duration, type FilmList, type Movie,watchId} from '../supabase/functions/_shared/lib/catalog'
 
 export function Brand({home}:{home?:()=>void}){
   const inner=<><img src="./favicon.svg" alt="" width="42" height="42"/>MovieNight</>

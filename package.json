@@ -8,21 +8,24 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --import tsx --test tests/rooms.test.ts",
-    "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev --local",
-    "deploy": "npm test && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "build:firebase": "node firebase-build.mjs",
-    "deploy:firebase": "npm test && npm run build:firebase && firebase deploy --only database,functions:movienight,hosting",
-    "test:firebase": "npm run build:firebase && firebase emulators:exec --project demo-movienight --only database \"node functions/emulator-test.cjs\""
+    "test": "node --import tsx --test tests/*.test.ts",
+    "dev": "node --env-file-if-exists=.env build.mjs --dev",
+    "check": "tsc && deno check --no-lock supabase/functions/movienight/index.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "lucide-react": "1.31.0",
     "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "lucide-react": "1.31.0"
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "deno": "^2.9.10",
     "esbuild": "0.27.3",
     "tsx": "4.21.0",
-    "wrangler": "4.92.0"
+    "typescript": "^7.1.2"
   }
 }

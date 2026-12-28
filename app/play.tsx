@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState, type CSSProperties} from 'react'
 import {Bookmark, Check, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, X, Zap} from 'lucide-react'
-import {amount,type Snapshot} from '../lib/game'
-import {duration,movieById,poster,type Movie} from '../lib/catalog'
+import {amount,type Snapshot} from '../supabase/functions/_shared/lib/game'
+import {duration,movieById,poster,type Movie} from '../supabase/functions/_shared/lib/catalog'
 import type {Send} from './useRoom'
 import {Brand,Glints} from './ui'
 

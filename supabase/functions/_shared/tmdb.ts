@@ -1,5 +1,5 @@
-import {byId, genres, isRemote, type Genre, type Movie} from '../lib/catalog'
-import {amount,GameError,pool,shuffle,type Selection,type Settings} from '../lib/game'
+import {byId, genres, isRemote, type Genre, type Movie} from './lib/catalog.ts'
+import {amount,GameError,pool,shuffle,type Selection,type Settings} from './lib/game.ts'
 
 const codes:Record<Genre,number>={
   Disney:0,Azione:28,Avventura:12,Animazione:16,Commedia:35,Dramma:18,

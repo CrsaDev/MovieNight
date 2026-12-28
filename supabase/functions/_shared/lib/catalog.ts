@@ -1,7 +1,7 @@
-import {mix} from './mix'
-import {horror} from './horror'
-import {action} from './action'
-import {disney} from './disney'
+import {mix} from './mix.ts'
+import {horror} from './horror.ts'
+import {action} from './action.ts'
+import {disney} from './disney.ts'
 export const genres = ['Disney','Commedia','Azione','Avventura','Animazione','Dramma','Romantico','Fantascienza','Thriller','Horror','Fantasy','Giallo'] as const
 export type Genre = typeof genres[number]
 export type Movie = { image?:string; id:string; title:string; year:number; minutes:number; genres:Genre[]; director:string; plot:string }

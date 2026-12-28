@@ -1,9 +1,9 @@
-import { byId, genres, genrePool, type Genre, type Movie, isRemote } from './catalog'
+import { byId, genres, genrePool, type Genre, type Movie, isRemote } from './catalog.ts'
 
 export type Settings = { mode: 'classic' | 'fast'; trending?:boolean; genres:Genre[]; list: null | {name:string;ids:string[]}; limit:number }
 type Player = { order?:string[]; id:string; token:string; name:string; seen:number; cursor:number; likes:string[]; pick:string }
 export type Room = {
-  code:string; members:Player[]; settings:Settings; phase:'waiting'|'voting'|'runoff'|'finished'
+  code:string; channel:string; members:Player[]; settings:Settings; phase:'waiting'|'voting'|'runoff'|'finished'
   stage?:1|2; films?:Movie[]; tied?:string[]; source?:'tmdb'|'local'|'list'|'mixed';
   deck:string[]; result:string; reason:''|'quick'|'agreed'|'draw'|'runoff'|'tied'|'none'|'random'|'allSkipped'; round:number
 }
@@ -35,7 +35,7 @@ export function generateCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), b=>alphabet[b%alphabet.length]).join('')
 }
 export function createRoom(code:string,a:Action):Room {
-  return {code,members:[player(a.name)],settings:configuration(a.settings),phase:'waiting',deck:[],result:'',reason:'',round:0}
+  return {code,channel:crypto.randomUUID(),members:[player(a.name)],settings:configuration(a.settings),phase:'waiting',deck:[],result:'',reason:'',round:0}
 }
 export function shuffle<T>(ids:T[]){
   const array=[...ids]
@@ -178,7 +178,7 @@ export function view(r:Room,token:string,version:number){
   const me=member(r,token)
   const {code,settings,phase,deck,result,reason,round}=r
   return {
-    code,version,settings,phase,deck:me.order??deck,result,reason,round,me:me.id,cursor:me.cursor,pick:me.pick,
+    code,version,channel:r.channel,settings,phase,deck:me.order??deck,result,reason,round,me:me.id,cursor:me.cursor,pick:me.pick,
     stage:r.stage||1,films:r.films||[],source:r.source,
     finalists:phase==='runoff'?(r.tied?.length?r.tied:shared(r)):[],
     tie:phase==='runoff'&&!!r.tied?.length,

@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {Check,ChevronDown,Clapperboard,Heart,LogIn,Plus,Zap} from 'lucide-react'
-import {genres, type FilmList} from '../lib/catalog'
-import {amount,type Settings} from '../lib/game'
+import {genres, type FilmList} from '../supabase/functions/_shared/lib/catalog'
+import {amount,type Settings} from '../supabase/functions/_shared/lib/game'
 import type {Send} from './useRoom'
 
 type Props={send:Send;busy:boolean;error:string;name:string;setName:(n:string)=>void;done:()=>void}

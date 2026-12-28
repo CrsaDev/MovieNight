@@ -1,0 +1,6 @@
+project_id = "movienight"
+
+[functions.movienight]
+# Guest players use room-scoped tokens validated by the function.
+verify_jwt = false
+entrypoint = "./functions/movienight/index.ts"

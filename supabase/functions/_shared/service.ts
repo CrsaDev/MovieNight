@@ -1,11 +1,11 @@
-import {change,createRoom,GameError,generateCode,view,type Room,type Action,type Selection} from '../lib/game'
-import {prepare} from './tmdb'
+import {change,createRoom,GameError,generateCode,view,type Room,type Action,type Selection} from './lib/game.ts'
+import {prepare} from './tmdb.ts'
 
 export type Row={version:number;expires:number;state:string}
 export type Store={
   prune:(time:number)=>Promise<void>
   read:(code:string)=>Promise<Row|null>
-  write:(code:string,expected:number,value:Row|null)=>Promise<boolean>
+  write:(code:string,expected:number,value:Row|null,channel:string)=>Promise<boolean>
 }
 const ttl=6*60*60*1000
 export async function execute(store:Store,a:Action,key=''){
@@ -14,7 +14,7 @@ export async function execute(store:Store,a:Action,key=''){
     for(let n=0;n<6;n++){
       const code=generateCode()
       const room=createRoom(code,a)
-      if(await store.write(code,0,{version:1,expires:Date.now()+ttl,state:JSON.stringify(room)})){
+      if(await store.write(code,0,{version:1,expires:Date.now()+ttl,state:JSON.stringify(room)},room.channel)){
         const token=room.members[0].token
         return {token,room:view(room,token,1)}
       }
@@ -38,7 +38,7 @@ export async function execute(store:Store,a:Action,key=''){
     const {token,dirty}=change(r,a,selection)
     const version=current.version+(dirty?1:0)
     if(dirty&&!await store.write(r.code,current.version,r.members.length?
-      {version,expires:Date.now()+ttl,state:JSON.stringify(r)}:null))continue
+      {version,expires:Date.now()+ttl,state:JSON.stringify(r)}:null,r.channel))continue
     return {token,room:a.type==='leave'?null:view(r,token,version)}
   }
   throw new GameError('La stanza si sta aggiornando. Riprova.',409)

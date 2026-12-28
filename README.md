@@ -1,65 +1,68 @@
 # MovieNight
 
-[Apri l’app attiva](https://cineluna-serata.balancedchar8.chatgpt.site)
+[Apri MovieNight](https://crsadev.github.io/MovieNight/) · [Pubblicazioni](https://github.com/CrsaDev/MovieNight/actions/workflows/pages.yml)
 
-MovieNight aiuta un gruppo di amici a scegliere un film. Si entra con un nome e un codice di sei caratteri. Chi crea la stanza sceglie i generi o una lista e avvia la partita quando ci sono almeno due persone. Le liste si possono esportare e importare in JSON.
+Crea una stanza, scegli generi o lista e invita gli amici con il link o il codice a sei caratteri. Si gioca in 2–20, senza registrarsi. Ogni telefono mostra gli stessi film in ordine diverso. Scorri a sinistra per tenere un film e a destra per scartarlo.
 
-## Regole
+- **Classica** — se ci sono più film approvati da tutti, si ripassano solo quelli. Se restano più candidati si vota. La scelta casuale richiede la maggioranza assoluta. In caso di parità fra film decide chi ospita.
+- **Veloce** — vince il primo titolo piaciuto a tutti. Se manca un accordo si estrae una persona fra chi ha espresso preferenze e poi uno dei suoi film. Se tutti hanno scartato tutto, si pesca dal mazzo.
 
-- La stanza estrae 5, 10, 20 o 25 film. Per una lista più corta usa quelli disponibili. Tutti vedono gli stessi titoli in ordine personale, stabile alla riconnessione. Le prime carte sono diverse finché ci sono abbastanza titoli.
-- Scorri a sinistra per tenere, a destra per togliere. Funzionano anche i pulsanti e le frecce della tastiera. Tocca la locandina per la trama.
-- In Classica, un solo sì unanime determina il risultato. Se i titoli unanimi sono più di uno si svolge un secondo giro solo tra quelli, rimescolati. Se restano più finalisti si vota un titolo o Casuale. Il sorteggio tra tutti i finalisti richiede oltre metà dei partecipanti. Altrimenti vince il più votato e in parità decide chi gestisce la stanza tra i primi a pari merito. Se un giro finisce senza unanimità si sorteggia tra i film tenuti da qualcuno. Se nessuno ha tenuto nulla si può ripartire.
-- In Veloce vince immediatamente il primo titolo tenuto da tutti. Senza unanimità si estrae una persona fra chi ha tenuto almeno un titolo, poi un suo film. Se tutti hanno scartato tutto si pesca dall’intera selezione.
-- Prima dello spareggio i client non ricevono né i voti individuali degli altri né l’elenco dei risultati parziali. A fine partita tutti vedono la stessa scelta.
+## Attivare Supabase da GitHub
 
-## Avvio locale
+Il frontend React è pubblicato da GitHub Pages. Il codice del server è nella cartella [supabase](./supabase). Per un progetto Supabase dedicato bastano questi passaggi.
 
-Installa Node.js 24 e apri il terminale nella cartella del repository. Per TMDB crea un file locale .dev.vars con la variabile TMDB_API_KEY impostata alla tua chiave v3. Non aggiungerlo a Git. Senza chiave è disponibile il catalogo locale, esclusi Trending e le liste che richiedono titoli remoti.
+1. Crea un [progetto Supabase](https://supabase.com/dashboard/new) e conserva la password del database. Copia il Project URL e la chiave **Publishable** da **Connect** o dalle impostazioni API del progetto.
+2. In [GitHub → Settings → Secrets and variables → Actions → Variables](https://github.com/CrsaDev/MovieNight/settings/variables/actions) aggiungi le due variabili pubbliche della tabella. Non usare mai chiavi amministrative in questa sezione.
+3. In [GitHub → Actions → Secrets](https://github.com/CrsaDev/MovieNight/settings/secrets/actions) inserisci i segreti della tabella. Puoi omettere TMDB_API_KEY se l’hai già salvata fra gli [Edge Function Secrets](https://supabase.com/dashboard/project/_/functions/secrets) su Supabase.
+4. In [Settings → Pages](https://github.com/CrsaDev/MovieNight/settings/pages) scegli **GitHub Actions** come sorgente. In [Actions → MovieNight Pages](https://github.com/CrsaDev/MovieNight/actions/workflows/pages.yml) seleziona **Run workflow** sul ramo **main** e spunta **Applica le migrazioni e pubblica anche la funzione Supabase**. Il flusso esegue i test, aggiorna il database, pubblica la funzione e infine il sito.
+
+| Nome | Dove inserirlo | Valore |
+| --- | --- | --- |
+| SUPABASE_URL | Variables | https://PROJECT_REF.supabase.co |
+| SUPABASE_PUBLISHABLE_KEY | Variables | Chiave pubblica con prefisso sb_publishable_ |
+| SUPABASE_ACCESS_TOKEN | Secrets | [Token personale Supabase](https://supabase.com/dashboard/account/tokens) per il deploy |
+| SUPABASE_DB_PASSWORD | Secrets | Password PostgreSQL del progetto |
+| TMDB_API_KEY | Secrets | API Key v3 di TMDB |
+
+I push su **main** aggiornano solo il sito. Il deploy del server richiede la spunta manuale. Dopo il primo deploy puoi eliminare i segreti da GitHub e revocare il token personale se non vuoi conservarli per i successivi aggiornamenti del server. Per modifiche al solo frontend bastano le due variabili pubbliche.
+
+**Transizione** — finché mancano entrambe le variabili pubbliche, il workflow Pages usa temporaneamente le API del sito esistente. Con entrambe configurate, il browser comunica solo con Supabase per le partite e il catalogo. Con una sola variabile la build si ferma. Le stanze già avviate sul vecchio sito restano lì. Inizia una nuova partita sul link Pages dopo il passaggio.
+
+## Alternativa da terminale
+
+Se preferisci tenere password e token fuori da GitHub, imposta TMDB_API_KEY nella dashboard Supabase e usa la CLI dalla radice del progetto. Sostituisci PROJECT_REF con il riferimento del progetto.
+
+```sh
+npx supabase login
+npx supabase link --project-ref PROJECT_REF
+npx supabase db push
+npx supabase functions deploy movienight --use-api
+```
+
+Aggiungi poi le due variabili pubbliche su GitHub e avvia MovieNight Pages senza la spunta per il backend.
+
+## Sviluppo e verifiche
+
+Usa Node 24 e un progetto di sviluppo. Per lavorare con lo stack locale servono Docker e la CLI Supabase. Con il progetto remoto puoi saltare i due comandi della CLI locale.
 
 ```sh
 npm ci
+npm run check
 npm test
-npm run dev
+npx supabase start
+npx supabase functions serve movienight
 ```
 
-Apri l’indirizzo indicato da Wrangler in due finestre, di cui una privata. L’app usa D1 locale e WebSocket. Il comando inizializza il database locale. Riavvia dopo modifiche al client. Per una build statica esegui `npm run build`. Non aprire index.html direttamente dal disco.
+In un secondo terminale crea un file `.env` nella radice con le due variabili pubbliche del progetto scelto. Per lo stack locale usa SUPABASE_URL=http://127.0.0.1:54321 e la chiave pubblicabile mostrata da `supabase status`. Avvia `npm run dev` e apri http://127.0.0.1:5173 in due schede. Per compilare la versione statica usa `node --env-file=.env build.mjs`.
 
-## Installazioni
+Verifica l’ingresso con il codice in una seconda scheda, l’avvio riservato all’host, l’ordine delle carte, un voto contemporaneo e il risultato condiviso. Ricaricando la pagina si recupera la sessione della scheda.
 
-Il sito attivo usa il server esistente con D1 e WebSocket. La logica di gioco è in lib/game.ts. worker/service.ts applica le azioni con controllo di versione condiviso fra D1 e Firebase. Le stanze scadono dopo sei ore di inattività e vengono ripulite alla creazione di altre stanze. I dati non vengono migrati automaticamente fra server. Le liste personali rimangono nel browser sul dominio di creazione.
+## Come funziona
 
-### Firebase opzionale
-
-La variante Firebase usa Hosting, Cloud Functions di seconda generazione, Secret Manager e Realtime Database. Il deploy delle funzioni richiede un progetto con piano Blaze, che può comportare costi. Prima di procedere controlla prezzi e budget. Usa un progetto dedicato di prova. Il deploy delle regole sostituisce quelle della banca dati di destinazione.
-
-1. Dalla console Firebase crea un progetto dedicato, crea il Realtime Database predefinito in modalità bloccata e scegli la regione europea. Verifica che il database sia quello del progetto, senza dati o regole da preservare.
-2. Installa la CLI ufficiale e collega il progetto. Sostituisci PROJECT_ID con l’ID Firebase. Se usi più progetti verifica l’alias prima di pubblicare.
-
-```sh
-npm install -g firebase-tools
-firebase login
-firebase use --add
-npm ci
-npm ci --prefix functions
-firebase functions:secrets:set TMDB_API_KEY --project PROJECT_ID
-npm run build:firebase
-```
-
-3. Inserisci il valore solo al prompt del comando per il segreto. Con `firebase use` controlla il progetto selezionato. Per pubblicare, quando sei pronto, esegui `npm run deploy:firebase`. Il comando esegue test, build e deploy di regole, funzioni e Hosting. Usa il link web.app stampato dalla CLI.
-4. Su due telefoni apri il nuovo dominio, crea una stanza, scegli Trending e verifica che entrambi vedano lo stesso risultato. Le regole negano la lettura dello stato e ogni scrittura diretta dal client. Solo il numero di versione di una singola stanza è leggibile per notificare aggiornamenti via EventSource. Il server con Admin SDK convalida i voti e usa transazioni. In assenza di notifiche il client risincronizza via HTTP.
-
-Per collaudare la variante senza un progetto reale installa la CLI Firebase, Java 21 e le dipendenze in entrambe le cartelle con i comandi npm ci indicati sopra. Esegui `npm run test:firebase`. Il comando usa un progetto demo, avvia un database locale e verifica le regole di lettura, due giri con voti concorrenti, il sorteggio e la chiusura della stanza. Per questo test non serve una chiave TMDB.
-
-[Guida Firebase](https://firebase.google.com/docs/functions/get-started) · [Segreti](https://firebase.google.com/docs/functions/config-env)
-
-### GitHub Pages opzionale
-
-La build Pages usa come backend il sito già attivo, con l’origine https://crsadev.github.io consentita dal server. La pagina e gli inviti mantengono il percorso /MovieNight/. Non occorre mettere segreti nelle Actions. Per attivare il deploy nel repository scegli Settings → Pages → Source → GitHub Actions, imposta la variabile di repository PUBLISH_PAGES a true in Settings → Secrets and variables → Actions → Variables e avvia MovieNight Pages dalla scheda Actions. Fino a quel momento il workflow verifica e compila senza pubblicare. Se cambi dominio aggiorna la provenienza delle API in app/api.ts e l’origine autorizzata in worker/room.ts.
-
-## Film
-
-TMDB fornisce il catalogo tramite Discover e le tendenze settimanali, le schede in italiano e le locandine. Il filtro Disney include anche Pixar. Il server richiede film usciti, con locandina e trama. Se Discover non è disponibile integra il mazzo con i 268 titoli locali. Trending segnala l’indisponibilità invece di simulare le tendenze. I crediti e i tempi dei film remoti si caricano all’apertura della scheda.
+- La [migrazione SQL](./supabase/migrations/20261228000000_movienight.sql) conserva le stanze in uno schema riservato. Solo la funzione server può leggere e aggiornare lo stato con controllo di versione. La stanza scade dopo sei ore di inattività. La creazione di una nuova stanza ripulisce quelle scadute.
+- La [Edge Function](./supabase/functions/movienight/index.ts) accetta ospiti senza account. Verifica il token personale per ogni azione successiva all’ingresso, controlla il ruolo di host e restituisce soltanto la vista del giocatore. La chiave amministrativa arriva dall’ambiente Supabase.
+- Realtime Broadcast usa un canale casuale per stanza e invia solo il numero di versione. Se la connessione cade, l’app riprova via HTTP. Lascia abilitati i canali pubblici di Realtime. Per un dominio diverso imposta MOVIENIGHT_ORIGIN nella funzione con la sola origine HTTPS, senza percorso.
+- TMDB alimenta il catalogo italiano, Trending e i dettagli. Se TMDB è indisponibile, i generi normali usano il catalogo incluso. Trending e i titoli salvati da TMDB richiedono la chiave. Le liste personali rimangono nel browser e possono essere esportate.
+- I test eseguono la migrazione su PostgreSQL integrato con PGlite. Simulano il trasporto HTTP di PostgREST e la consegna Realtime. Verificano anche il gioco, la privacy dei voti, i conflitti e le autorizzazioni.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
-
-Font e licenza in public. Le locandine e i marchi appartengono ai rispettivi titolari. Fonti delle locandine locali in posters.json per il gruppo iniziale e images.metahub.space per i file con identificativo IMDb. Per i termini TMDB consulta https://developer.themoviedb.org/docs/faq.
