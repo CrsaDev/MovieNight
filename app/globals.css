@@ -359,3 +359,42 @@ dialog:has(.cinema){width:100%;margin:auto auto 0;border-radius:24px 24px 0 0}
 .exitRoom svg{width:17px}
 .guide .tmdbCredit{border-top:1px solid var(--line);padding-top:18px}
 .chooser .filmRow span{min-width:0}
+
+/* Intermezzi fra i due round e prima del risultato. */
+.interlude{position:relative;text-align:center;isolation:isolate;width:min(100%,460px);animation:sceneFade var(--duration) ease-in-out both}
+.interlude:before{content:"";position:absolute;inset:-40% -15%;z-index:-1;background:radial-gradient(ellipse,#8d6fe520,transparent 65%);pointer-events:none}
+.interlude strong{display:block;color:#cebbff;letter-spacing:.18em;text-transform:uppercase;font-size:.78rem}
+.interlude h2{margin:8px 0 10px;font-size:clamp(2rem,8vw,2.85rem);letter-spacing:-.05em}
+.interlude p{font-size:.98rem;text-wrap:balance}
+.fan{height:116px;display:grid;place-items:center;position:relative;width:170px;margin:0 auto 30px}
+.fan span{grid-area:1/1;display:grid;place-items:center;width:72px;height:104px;border:1px solid #aa91fc77;border-radius:14px;background:linear-gradient(150deg,#59428d,#201e3d);box-shadow:0 12px 30px #04041355;transform-origin:center bottom}
+.fan span:first-child{--side:-1;animation:openFan .7s cubic-bezier(.2,.8,.24,1) .13s both}
+.fan span:nth-child(2){--side:1;animation:openFan .7s cubic-bezier(.2,.8,.24,1) .19s both}
+.fan span:nth-child(3){position:relative;border-color:#d7c6ff99;background:linear-gradient(145deg,#6353a3,#29224e 77%);animation:frontCard .58s cubic-bezier(.21,.8,.32,1) both}
+.fan span img,.fan span svg{width:37px;height:37px;color:#e4d8ff}
+.fan .glints{position:absolute;right:5px;top:-18px;width:28px;height:28px;animation:twinkle .85s .36s ease both}
+.drawing .fan span:nth-child(3){animation:drawCard 1.45s ease-in-out both}
+@keyframes openFan{from{transform:translateY(7px) scale(.93)}to{transform:translate(calc(20px * var(--side)),7px) rotate(calc(19deg * var(--side)))}}
+@keyframes frontCard{from{transform:translateY(18px) scale(.94)}to{transform:translateY(-5px)}}
+@keyframes drawCard{0%{transform:translateY(10px)}34%{transform:translate(-28px,-7px) rotate(-12deg)}64%{transform:translate(24px,-9px) rotate(10deg)}100%{transform:translateY(-6px)}}
+@keyframes sceneFade{0%{opacity:0;transform:translateY(10px)}18%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
+@keyframes twinkle{0%{opacity:0;transform:scale(.4) rotate(-15deg)}60%{opacity:1;transform:scale(1.12)}100%{opacity:.9;transform:scale(1)}}
+
+@media(prefers-reduced-motion:no-preference){
+  .intro h1{animation:appear .48s ease both}
+  .intro p,.intro .actions{animation:appear .45s .09s ease both}
+  .intro .glints{animation:twinkle .8s .28s both}
+  .person,.waiting,.result{animation:appear .32s ease both}
+  .toast{animation:toastIn .22s ease-out both}
+  .waiting>.glints{animation:shimmer 2.4s ease-in-out infinite alternate}
+  .card{animation:dealIn .26s ease-out both}
+  .bar span{transform-origin:left;animation:fillBar .32s ease-out both}
+  .winnerPoster{animation:revealPoster .55s .06s cubic-bezier(.2,.76,.22,1) both}
+  .result h2,.result p{animation:appear .42s .17s ease both}
+  .chooser .filmRow[aria-pressed=true] svg{animation:twinkle .28s both}
+}
+@keyframes shimmer{to{opacity:.55;transform:translateY(-4px)}}
+@keyframes dealIn{from{scale:.96;opacity:.65}to{scale:1;opacity:1}}
+@keyframes fillBar{from{transform:scaleX(var(--previous))}to{transform:scaleX(1)}}
+@keyframes revealPoster{from{opacity:0;transform:translateY(14px) scale(.92) rotate(-2deg)}to{opacity:1;transform:none}}
+@keyframes toastIn{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}

@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState, type CSSProperties} from 'react'
-import {Bookmark, Check, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, X, Zap} from 'lucide-react'
+import {useEffect,useLayoutEffect,useRef,useState, type CSSProperties} from 'react'
+import {Bookmark, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, X, Zap} from 'lucide-react'
 import {amount,type Snapshot} from '../supabase/functions/_shared/lib/game'
 import {duration,movieById,poster,type Movie} from '../supabase/functions/_shared/lib/catalog'
 import type {Send} from './useRoom'
@@ -12,7 +12,7 @@ export function Players({r,send,busy}:{r:Snapshot;send:Send;busy:boolean}){
     {r.people.map((p,i)=><div className="person" key={p.id}>
       <span className="avatar" style={{'--h':(258+i*77)%360} as CSSProperties}>{p.name[0].toUpperCase()}</span>
       <span className="pname">{p.name}{r.me===p.id&&' (tu)'}{!i&&<Crown size={16}/>}
-        <small>{!p.online?'Offline':r.phase==='voting'?p.cursor+' di '+p.total+' film':r.phase==='runoff'?p.picked?'Ha votato':'Sta scegliendo':!i?'Organizzatore':'In stanza'}</small>
+        <small>{!p.online?'Offline':r.phase==='voting'?p.cursor+' di '+p.total+' film':!i?'Organizzatore':'In stanza'}</small>
       </span>
       {i>0&&r.people[0].id===r.me&&r.phase==='waiting'&&(
         kick===p.id?<div className="row"><button onClick={()=>send({type:'remove',id:p.id})} disabled={busy} className="textBtn danger">Rimuovi</button><button aria-label="Annulla" className="iconBtn" onClick={()=>setKick('')}><X/></button></div>
@@ -44,7 +44,7 @@ function Lobby({r,busy,show,send,notice}:Props){
       <button className="btn secondary full" onClick={invite}><Share2/>Invita amici</button>
     </div>
     <div className="prefs">
-      <div><h3>{s.mode==='classic'?<Heart/>:<Zap/>}{s.mode==='classic'?'Classica':'Veloce'} · {s.mode==='classic'&&s.list&&s.list.ids.length<s.limit*r.people.length?s.list.ids.length+' film da dividere':amount(s)+' film'+(s.mode==='classic'?' a testa':'')}</h3>
+      <div><h3>{s.mode==='classic'?<Heart/>:<Zap/>}{s.mode==='classic'?'Classica':'Veloce'} · {amount(s)} film{s.mode==='classic'?' a testa':''}</h3>
         <p>{s.list?.name||(s.trending?'Trending':s.genres.join(', ')||'Tutti i generi')}</p></div>
       {host&&<button className="iconBtn" aria-label="Modifica stanza" onClick={()=>show('edit')}><SlidersHorizontal/></button>}
     </div>
@@ -82,12 +82,12 @@ function Voting({r,send,busy,detail,blocked}:Props){
     return ()=>window.removeEventListener('keydown',key)
   })
   if(!id)return <section className="panel stack center waiting">
-    <Glints/><h2>{r.pass==='confirm'&&!r.deck.length?'Nessuna nuova proposta':'Hai votato tutti i film!'}</h2><p>{r.people.some(p=>!p.online)?'Aspettiamo chi si sta riconnettendo. Dopo 75 secondi la partita prosegue senza chi è offline.':'Aspettiamo che gli altri finiscano.'}</p>
+    <Glints/><h2>Hai votato tutti i film!</h2><p>{r.people.some(p=>!p.online)?'Aspettiamo chi si sta riconnettendo. Dopo 75 secondi la partita prosegue senza chi è offline.':'Aspettiamo che gli altri finiscano.'}</p>
     <Players r={r} send={send} busy={busy}/>
   </section>
   return <section className="voting">
-    <div className="row spread progress"><span>{r.pass==='personal'?'Giro 1 · I tuoi film':r.pass==='confirm'?'Proposte degli amici':r.settings.mode==='classic'?'Giro 2':'Veloce'}</span><span>Film {r.cursor+1} di {r.deck.length}</span></div>
-    <div className="bar"><span style={{width:100*(r.cursor+1)/r.deck.length+'%'}}/></div>
+    <div className="row spread progress"><span>{r.settings.mode==='fast'?'Veloce':r.stage===1?'Round 1 · I tuoi film':'Round 2 · Voto finale'}</span><span>Film {r.cursor+1} di {r.deck.length}</span></div>
+    <div className="bar"><span style={{width:100*(r.cursor+1)/r.deck.length+'%','--previous':r.cursor/(r.cursor+1)} as CSSProperties}/></div>
     <div className="deck">
       {r.deck[r.cursor+1]&&<img alt="" className="nextCard" src={poster(r.deck[r.cursor+1])}/>}
       <button className={'card'+(flying?' fly':'')} key={id}
@@ -116,30 +116,10 @@ function Voting({r,send,busy,detail,blocked}:Props){
     {(r.source==='local'||r.source==='mixed')&&<small className="hint center">{r.source==='local'?'Catalogo locale · TMDB non disponibile':'TMDB e catalogo locale'}</small>}
   </section>
 }
-function Runoff({r,busy,send,detail}:Props){
-  const host=r.me===r.people[0].id
-  const canVote=r.tie?host:!r.pick
-  const count=r.people.filter(p=>p.picked).length
-  return <section className="panel stack">
-    <h2>{r.tie?'Parità':'Spareggio'} <Glints/></h2>
-    <p>{r.tie?(host?'Scegli tra i film a pari merito.':r.people[0].name+' sceglie tra i film a pari merito.'):
-      r.pick?'Voto registrato. Aspettiamo gli altri.':'Vota un film o scegli Casuale. Il sorteggio tra tutti i finalisti parte solo se lo vota più della metà del gruppo.'}</p>
-    {!r.tie&&<small>{count} {count===1?'voto':'voti'} su {r.people.length}</small>}
-    {!r.tie&&(!r.pick||r.pick==='random')&&<button className="btn secondary full" disabled={busy||!!r.pick} onClick={()=>send({type:'pick',id:'random'})}><Shuffle/>Casuale {r.pick==='random'&&<Check/>}</button>}
-    {r.finalists.map(id=>{
-      const m=movieById(id)
-      return <div className="row" key={id}>
-        <button className="filmRow" onClick={()=>detail(m)}><img src={poster(id)} alt=""/><span>{m.title}<small>{m.year} · Trama</small></span></button>
-        {canVote?<button className="btn secondary short" disabled={busy} onClick={()=>send({type:r.tie?'resolve':'pick',id})}>{r.tie?'Scegli':'Vota'}</button>:
-          r.pick===id&&<Check className="accent"/>}
-      </div>
-    })}
-    {host&&r.people.some(p=>!p.online)&&<Players r={r} send={send} busy={busy}/>}
-  </section>
-}
 const reasons={
-  quick:'Il primo sì di tutti!',agreed:'Ha messo tutti d’accordo!',runoff:'Ha vinto lo spareggio.',
-  random:'La maggioranza ha scelto il sorteggio tra i finalisti.',tied:'A parità di voti ha scelto chi ha creato la stanza.',
+  quick:'Il primo sì di tutti!',agreed:'Ha messo tutti d’accordo!',
+  popular:'Ha ricevuto più sì degli altri film.',
+  random:'Sorteggiato tra i film con più sì, a pari merito.',
   draw:'Nessun sì unanime. È uscito a sorte tra i film tenuti.',
   allSkipped:'Avete scartato tutto. Abbiamo sorteggiato un film del giro.',
   none:'Avete scartato tutti i film. Provate a cambiare lista o generi.','':''
@@ -162,12 +142,54 @@ function Result({r,busy,send,detail,toggle,stored,show}:Props){
     <button className="textBtn exitRoom" disabled={busy} onClick={()=>show('leave')}><LogOut/>Torna alla home</button>
   </section>
 }
+function Interlude({r,duration}:{r:Snapshot;duration:number}){
+  const final=r.phase==='finished'
+  const draw=final&&['random','draw','allSkipped'].includes(r.reason)
+  const fast=r.settings.mode==='fast'
+  const second=r.stage===2
+  const label=final?(r.reason==='random'?'Parità':draw?'Sorteggio':'Risultato'):fast?'Veloce':'Round '+r.stage
+  const title=final?(draw?'Estraiamo il film…':'Ci siamo!'):second?'Voto finale':'Si comincia!'
+  const subtitle=final?(r.reason==='random'?'Tra i titoli a pari merito':draw?'Una scelta per la serata':'Il film di stasera è…'):
+    second?(r.deck.length===1?'Un solo film da votare':'Votate le '+r.deck.length+' proposte del gruppo'):
+    r.deck.length+' film'+(fast?' · Vince il primo sì di tutti':' a testa · Tieni quelli che ti ispirano')
+  return <section className={'interlude'+(draw?' drawing':'')} style={{'--duration':duration+'ms'} as CSSProperties} role="status">
+    <div className="fan" aria-hidden="true">
+      <span/><span/><span>{draw?<Shuffle/>:final?<Sparkles/>:second?<Heart/>:<img src="./favicon.svg" alt=""/>}</span>
+      <Glints/>
+    </div>
+    <strong>{label}</strong>
+    <h2>{title}</h2>
+    <p>{subtitle}</p>
+  </section>
+}
+
 export function PlayRoom(props:Props){
   const {r}=props
+  const scene=r.phase+'-'+r.round
+  // A restored tab enters its current scene directly. Presence updates and
+  // individual votes must never restart an interlude.
+  const [shown,setShown]=useState(scene)
+  const duration=r.phase==='finished'?1900:r.stage===2?1800:1500
+  const intro=shown!==scene && (r.phase==='voting'||(r.phase==='finished'&&!!r.result))
+  const preload=r.phase==='finished'?r.result:r.deck[r.cursor]
+  useLayoutEffect(()=>{
+    window.scrollTo(0,0)
+    const motion=window.matchMedia('(prefers-reduced-motion: reduce)')
+    if(!intro||motion.matches){setShown(scene);return}
+    const reveal=()=>setShown(scene)
+    const timer=setTimeout(reveal,duration)
+    motion.addEventListener('change',reveal)
+    return ()=>{clearTimeout(timer);motion.removeEventListener('change',reveal)}
+  },[scene,intro,duration])
+  useEffect(()=>{
+    if(intro&&preload)new Image().src=poster(preload)
+  },[intro,preload])
   return <main className="room">
     <header className="header wrap"><Brand/></header>
     <div className="stage">
-      {r.phase==='waiting'?<Lobby {...props}/>:r.phase==='voting'?<Voting key={r.round+'-'+r.cursor} {...props}/>:r.phase==='runoff'?<Runoff {...props}/>:<Result {...props}/>}
+      {intro?<Interlude key={scene} r={r} duration={duration}/>:
+        r.phase==='waiting'?<Lobby {...props}/>:
+        r.phase==='voting'?<Voting key={r.round+'-'+r.cursor} {...props}/>:<Result {...props}/>}
     </div>
   </main>
 }

@@ -48,8 +48,11 @@ async function setup(config:Settings=settings,num=2){
   await assert.rejects(b('settings',{settings}))
   const initial=await a('start')
   const other=(await b('sync')).deck
-  if(config.mode==='classic')assert.ok(initial.deck.every(id=>!other.includes(id)))
-  else assert.deepEqual(initial.deck.toSorted(),other.toSorted())
+  assert.equal(initial.deck.length,amount(config))
+  assert.equal(other.length,amount(config))
+  if(config.mode==='fast')assert.deepEqual(initial.deck.toSorted(),other.toSorted())
+  else if((config.list?.ids.length??Infinity)>=num*config.limit)
+    assert.ok(initial.deck.every(id=>!other.includes(id)))
   if(other.length>1)assert.notEqual(initial.deck[0],other[0])
   assert.deepEqual(other,(await b('sync')).deck)
   assert.equal(initial.phase,'voting')
@@ -74,14 +77,14 @@ async function ballot(p:ReturnType<typeof client>,yes:(id:string)=>boolean,stop?
 test('concurrent votes, private ballots, single match and another round',async()=>{
   const {visitors:[a,b],initial:{deck,round}}=await setup()
   const s=await a('vote',{id:deck[0],yes:true,round})
-  assert.deepEqual(s.finalists,[])
+  assert.ok(!('finalists' in s))
   assert.ok(!('common' in s))
   await assert.rejects(a('vote',{id:deck[0],yes:true,round}))
   const peer=await b('sync')
   assert.ok(!JSON.stringify(peer).match(/"likes"|"token"/))
   await Promise.all([ballot(a,()=>false),ballot(b,()=>true)])
-  assert.equal((await a('sync')).pass,'confirm')
-  await Promise.all([ballot(a,()=>false),ballot(b,()=>true)])
+  assert.equal((await a('sync')).stage,2)
+  await Promise.all([a,b].map(p=>ballot(p,id=>id===deck[0])))
   const end=await b('sync')
   assert.equal(end.result,deck[0]);assert.equal(end.reason,'agreed')
   assert.equal(end.result,(await a('sync')).result)
@@ -101,62 +104,61 @@ test('quick match requires all three players and immediately finishes for everyo
     assert.equal(snap.result,deck[0])
   }
 })
-async function runoff(n:number){
-  const {visitors,initial:{round}}=await setup(settings,n)
-  const deck=settings.list!.ids
-  await Promise.all(visitors.map(p=>ballot(p,id=>id!==deck[2])))
-  const [a,b]=visitors
-  assert.equal((await a('sync')).pass,'confirm')
+test('a single nomination still goes to everyone for a fresh vote',async()=>{
+  const {visitors:[a,b],initial:{deck,round}}=await setup({...settings,list:null})
+  await Promise.all([ballot(a,id=>id===deck[0]),ballot(b,()=>false)])
+  for(const p of [a,b]){
+    const next=await p('sync')
+    assert.equal(next.round,round+1)
+    assert.equal(next.stage,2)
+    assert.deepEqual(next.deck,[deck[0]])
+    assert.equal(next.cursor,0)
+    await assert.rejects(p('vote',{id:deck[0],round,yes:true}))
+  }
+  await ballot(a,()=>true)
+  assert.equal((await a('sync')).phase,'voting')
+  await ballot(b,()=>true)
+  assert.equal((await a('sync')).reason,'agreed')
+})
+test('top score wins without unanimity, first round cannot bias the result',async()=>{
+  const {visitors,initial:{deck}}=await setup(settings,3)
+  await Promise.all(visitors.map((p,i)=>ballot(p,id=>id===deck[0]||i===0)))
+  await Promise.all(visitors.map((p,i)=>ballot(p,id=>i===2?id===deck[0]:id===deck[1])))
+  const result=await visitors[0]('sync')
+  assert.equal(result.phase,'finished')
+  assert.equal(result.result,deck[1])
+  assert.equal(result.reason,'popular')
+})
+test('only tied leaders are eligible, and everyone sees the same automatic draw',async()=>{
+  const {visitors,initial:{deck}}=await setup(settings,3)
   await Promise.all(visitors.map(p=>ballot(p,()=>true)))
-  const next=await a('sync')
-  assert.equal(next.stage,2)
-  assert.deepEqual(next.deck.toSorted(),deck.slice(0,2).toSorted())
-  assert.notEqual(next.deck[0],(await b('sync')).deck[0])
-  assert.deepEqual(next.finalists,[])
-  await assert.rejects(a('vote',{id:next.deck[0],round,yes:true}))
-  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
-  assert.equal((await b('sync')).phase,'runoff')
-  return {visitors,deck,round:next.round}
-}
-test('second pass can eliminate a finalist',async()=>{
-  const {visitors,initial:{deck}}=await setup()
-  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
-  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
-  await Promise.all(visitors.map(p=>ballot(p,id=>id===deck[1])))
+  const next=await visitors[0]('sync')
+  assert.deepEqual(next.deck.toSorted(),deck.toSorted())
+  await Promise.all(visitors.map((p,i)=>ballot(p,id=>i<2?id!==deck[2]:id===deck[2])))
+  const end=await visitors[0]('sync')
+  assert.equal(end.phase,'finished')
+  assert.equal(end.reason,'random')
+  assert.ok(deck.slice(0,2).includes(end.result))
+  for(const p of visitors){
+    await assert.rejects(p('pick',{round:next.round,id:deck[0]}))
+    await assert.rejects(p('resolve',{round:next.round,id:deck[1]}))
+    assert.equal((await p('sync')).result,end.result)
+  }
+})
+test('unanimous tie ends directly after the second round',async()=>{
+  const {visitors,initial:{round}}=await setup()
+  for(let i=0;i<2;i++)await Promise.all(visitors.map(p=>ballot(p,()=>true)))
   const end=await visitors[1]('sync')
-  assert.equal(end.result,deck[1])
-  assert.equal(end.reason,'agreed')
+  assert.equal(end.phase,'finished')
+  assert.equal(end.round,round+1)
+  assert.equal(end.reason,'random')
 })
-test('runoff counts one vote per participant and selects the plurality',async()=>{
-  const {visitors:[a,b,c],deck,round}=await runoff(3)
-  await assert.rejects(b('pick',{id:deck[2],round}))
-  await a('pick',{id:deck[0],round})
-  await assert.rejects(a('pick',{id:deck[0],round}))
-  await Promise.all([b,c].map(p=>p('pick',{id:deck[1],round})))
-  assert.equal((await a('sync')).result,deck[1])
-})
-test('only host can resolve tied film votes and only among leaders',async()=>{
-  const {visitors:[a,b],deck,round}=await runoff(2)
-  await Promise.all([a,b].map((p,i)=>p('pick',{id:deck[i],round})))
-  assert.equal((await a('sync')).tie,true)
-  await assert.rejects(b('resolve',{id:deck[0],round}))
-  await assert.rejects(a('resolve',{id:deck[2],round}))
-  assert.equal((await a('resolve',{id:deck[1],round})).result,deck[1])
-})
-test('random needs strictly more than half, then chooses only among finalists',async()=>{
-  const {visitors:[a,b,c],deck,round}=await runoff(3)
-  assert.equal((await a('pick',{id:'random',round})).phase,'runoff')
-  const done=await c('pick',{id:'random',round})
-  assert.equal(done.reason,'random')
-  assert.ok(deck.slice(0,2).includes(done.result))
-  assert.equal((await b('sync')).result,done.result)
-})
-test('half random does not override a film vote',async()=>{
-  const {visitors:[a,b],deck,round}=await runoff(2)
-  await b('pick',{id:'random',round})
-  const done=await a('pick',{id:deck[0],round})
-  assert.equal(done.reason,'runoff')
-  assert.equal(done.result,deck[0])
+test('short shared lists preserve the selected count per person and deduplicate nominations',async()=>{
+  const ids=movies.slice(0,8).map(m=>m.id)
+  const {visitors}=await setup({...settings,list:{name:'Otto',ids}},3)
+  for(const p of visitors)assert.equal(new Set((await p('sync')).deck).size,5)
+  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
+  for(const p of visitors)assert.deepEqual((await p('sync')).deck.toSorted(),ids.toSorted())
 })
 test('fast mode without matches chooses only from likes or falls back to the deck',async()=>{
   for(const likes of [0,1,2]){
@@ -174,14 +176,16 @@ test('only the four available limits are accepted',async()=>{
   }
   for(const limit of [0,6,30])await assert.rejects(client(database())('create',{name:'Anna',settings:{...settings,limit}}))
 })
-test('draw uses positive preferences only; empty ballots allow a fresh round',async()=>{
-  for(const yes of [true,false]){
-    const {visitors:[a,b],initial:{deck,round}}=await setup()
-    await Promise.all([ballot(a,id=>yes&&id===deck[1]),ballot(b,()=>false)])
-    if(yes)await ballot(b,()=>false)
-    const end=await a('sync')
-    assert.equal(end.reason,yes?'draw':'none')
-    assert.equal(end.result,yes?deck[1]:'')
+test('no approvals in either round ends without choosing a rejected title',async()=>{
+  for(const nominate of [true,false]){
+    const {visitors}=await setup()
+    await Promise.all(visitors.map(p=>ballot(p,()=>nominate)))
+    if(nominate)await Promise.all(visitors.map(p=>ballot(p,()=>false)))
+    const end=await visitors[0]('sync')
+    assert.equal(end.phase,'finished')
+    assert.equal(end.reason,'none')
+    assert.equal(end.result,'')
+    assert.equal(end.stage,nominate?2:1)
   }
 })
 test('leave and removal are locked during play, lobby exit transfers ownership',async()=>{
@@ -216,22 +220,22 @@ test('disconnect grace, automatic quorum recovery and surviving host',()=>{
   assert.equal(r.members.length,1)
   assert.throws(()=>change(r,{type:'sync',token:c.token}))
 })
-test('distinct personal decks, unseen proposals, only unanimous titles enter round two',async()=>{
-  const {visitors}=await setup({...settings,list:null},3)
+test('two rounds only: distinct hands then all players see the union of nominations',async()=>{
+  const {visitors,initial}=await setup({...settings,list:null},3)
   const originals=await Promise.all(visitors.map(async p=>(await p('sync')).deck))
   assert.equal(new Set(originals.flat()).size,15)
   const picks=originals.map(d=>d[0])
   await Promise.all(visitors.map(p=>ballot(p,id=>picks.includes(id))))
-  for(const [i,p] of visitors.entries()){
-    const s=await p('sync')
-    assert.deepEqual(s.deck.toSorted(),picks.filter((_,j)=>i!==j).sort())
-  }
-  await Promise.all(visitors.map(p=>ballot(p,id=>id!==picks[2])))
   for(const p of visitors){
     const s=await p('sync')
+    assert.equal(s.round,initial.round+1)
     assert.equal(s.stage,2)
-    assert.deepEqual(s.deck.toSorted(),picks.slice(0,2).sort())
+    assert.deepEqual(s.deck.toSorted(),picks.toSorted())
   }
+  await Promise.all(visitors.map(p=>ballot(p,id=>id===picks[1])))
+  const end=await visitors[0]('sync')
+  assert.equal(end.phase,'finished')
+  assert.equal(end.result,picks[1])
 })
 
 test('TMDB weekly and discover, Italian metadata, unique IDs, secret excluded',async t=>{
