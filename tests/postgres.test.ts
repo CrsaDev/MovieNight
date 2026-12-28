@@ -50,7 +50,7 @@ test('PostgreSQL: roles, concurrent actions, revisions, expiry and room isolatio
     return Response.json(rows[0].val??null)
   })
   const store=postgres(url,'sb_secret_test')
-  const handler=endpoint(store,'')
+  const handler=endpoint({...store,rpc:undefined},'')
   const call=async(data:object)=>{
     const res=await handler(new Request(room,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(data)}))
     assert.equal(res.headers.get('access-control-allow-origin'),origin)
@@ -94,5 +94,44 @@ test('Edge Function rejects foreign origins, malformed actions and oversized inp
   assert.match(cors.headers.get('access-control-allow-headers')!,/apikey/)
   assert.equal((await handler(new Request(room,{headers:{origin:'https://other.invalid'}}))).status,403)
   assert.equal((await send('invalid')).status,400)
-  assert.equal((await send('x'.repeat(8193))).status,413)
+  assert.equal((await send('x'.repeat(16385))).status,413)
+})
+
+test('private movie pool, single-use tickets, paging, filters and list lookup',async t=>{
+  const db=new PGlite()
+  t.after(()=>db.close())
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+    create schema movienight;
+    grant usage on schema movienight to service_role;
+    create schema cron;
+    create function cron.schedule(text,text,text) returns int language sql as 'select 1';
+  `)
+  const sql=readFileSync('supabase/migrations/20261228144645_movie_pool.sql','utf8')
+  await db.exec(sql.replace(/^create extension .*$/gm,''))
+  const ticket=crypto.randomUUID()
+  await db.query("update movienight.import_state set ticket=$1, due=now()+interval '60 seconds'",[ticket])
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role)
+    await assert.rejects(db.exec("select public.mn_claim(gen_random_uuid())"),/permission denied/)
+    await assert.rejects(db.exec("select public.mn_movies('list','{}','{}','',0,25)"),/permission denied/)
+    await db.exec('reset role')
+  }
+  await db.exec('set role service_role')
+  const claim=async()=>(await db.query('select public.mn_claim($1) as pos',[ticket])).rows[0]
+  assert.deepEqual(await claim(),{pos:0})
+  assert.deepEqual(await claim(),{pos:null})
+  const films=Array.from({length:51},(_,i)=>({id:'tmdb-'+i,title:'Film '+i,votes:1234-i,genres:[i%2?'Azione':'Horror']}))
+  await db.query('select public.mn_ingest(0,0,$1)',[JSON.stringify(films)])
+  const get=async(query:string)=>(await db.query<{m:{id:string}}>('select public.mn_movies('+query+') as m')).rows.map(row=>row.m.id)
+  const first=await get("'list','{}','{}','',0,25")
+  const second=await get("'list','{}','{}','',25,25")
+  assert.equal(new Set([...first,...second]).size,50)
+  assert.deepEqual(await get("'list','{}','{}','FiLm 50',0,25"),['tmdb-50'])
+  assert.deepEqual(await get("'ids','{}','{tmdb-1,tmdb-25}','',0,25"),['tmdb-1','tmdb-25'])
+  const horror=await get("'random','{Horror}','{}','',0,20")
+  assert.equal(new Set(horror).size,20)
+  assert.ok(horror.every(id=>Number(id.slice(5))%2===0))
 })

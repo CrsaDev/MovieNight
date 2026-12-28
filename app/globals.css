@@ -352,3 +352,10 @@ dialog:has(.cinema){width:100%;margin:auto auto 0;border-radius:24px 24px 0 0}
 .tmdbCredit img{width:90px}
 .tmdbCredit small{font-size:.78rem}
 @media(max-width:490px){.setup .chips button{padding:8px 10px;font-size:.84rem}.setup .tabs button{font-size:.8rem;padding:6px 8px}.tmdbCredit{flex-direction:column;text-align:center}}
+.pickerTabs button{flex:1}
+.pickerStatus{padding:18px 6px;text-align:center;color:var(--muted)}
+.moreFilms{padding:15px 0}
+.room .exitRoom{align-self:center;color:var(--muted);gap:7px}
+.exitRoom svg{width:17px}
+.guide .tmdbCredit{border-top:1px solid var(--line);padding-top:18px}
+.chooser .filmRow span{min-width:0}

@@ -4,7 +4,7 @@ export type Settings = { mode: 'classic' | 'fast'; trending?:boolean; genres:Gen
 type Player = { order?:string[]; id:string; token:string; name:string; seen:number; cursor:number; likes:string[]; pick:string }
 export type Room = {
   code:string; channel:string; members:Player[]; settings:Settings; phase:'waiting'|'voting'|'runoff'|'finished'
-  stage?:1|2; films?:Movie[]; tied?:string[]; source?:'tmdb'|'local'|'list'|'mixed';
+  pass?:'personal'|'confirm'; stage?:1|2; films?:Movie[]; tied?:string[]; source?:'tmdb'|'local'|'list'|'mixed';
   deck:string[]; result:string; reason:''|'quick'|'agreed'|'draw'|'runoff'|'tied'|'none'|'random'|'allSkipped'; round:number
 }
 export type Action = { type:string; name?:string; settings?:Settings; code?:string; token?:string; id?:string; yes?:boolean; round?:number }
@@ -49,9 +49,33 @@ function shared(r:Room){return r.deck.filter(id=>r.members.every(p=>p.likes.incl
 function ready(p:Player){return Date.now()-p.seen < 40000}
 function clearVotes(r:Room){
   for(const p of r.members){p.order=[];p.likes=[];p.cursor=0;p.pick=''}
-  r.result='';r.reason='';r.deck=[];r.phase='waiting';r.tied=[];r.stage=1;r.films=[];r.source=undefined
+  r.pass=undefined;r.result='';r.reason='';r.deck=[];r.phase='waiting';r.tied=[];r.stage=1;r.films=[];r.source=undefined
 }
 function finish(r:Room,id:string,reason:Room['reason']){r.phase='finished';r.result=id;r.reason=reason}
+
+// Split a shuffled pool evenly. Only a pool smaller than the group
+// requires sharing a first card. Each player gets at most the chosen limit.
+function personal(r:Room){
+  r.pass='personal'
+  r.phase='voting'
+  const cards=shuffle(r.deck)
+  for(const [i,p] of r.members.entries()){
+    p.order=cards.filter((_,index)=>index%r.members.length===i)
+    if(!p.order.length)p.order=[cards[i%cards.length]]
+  }
+}
+
+function confirmProposals(r:Room){
+  // A proposal already rejected by a player who saw it cannot be unanimous.
+  const proposals=r.deck.filter(id=>r.members.some(p=>p.likes.includes(id)) &&
+    r.members.every(p=>!p.order?.includes(id)||p.likes.includes(id)))
+  r.pass='confirm'
+  r.round++
+  for(const p of r.members){
+    p.order=shuffle(proposals.filter(id=>!p.order?.includes(id)))
+    p.cursor=0
+  }
+}
 
 function deal(r:Room){
   for(const p of r.members){p.likes=[];p.cursor=0;p.pick=''}
@@ -71,10 +95,18 @@ function deal(r:Room){
 }
 
 function evaluate(r:Room){
-  const common=shared(r)
   if(r.phase==='voting'){
-    if(common.length && r.settings.mode==='fast')return finish(r,common[0],'quick')
-    if(!r.members.every(p=>p.cursor===r.deck.length))return
+    if(r.settings.mode==='fast'){
+      const match=shared(r)[0]
+      if(match)return finish(r,match,'quick')
+    }
+    const complete=()=>r.members.every(p=>p.cursor===(p.order??r.deck).length)
+    if(!complete())return
+    if(r.pass==='personal'){
+      confirmProposals(r)
+      if(!complete())return
+    }
+    const common=shared(r)
     if(common.length===1)return finish(r,common[0],'agreed')
     if(!common.length){
       const voters=r.members.filter(p=>p.likes.length)
@@ -87,6 +119,7 @@ function evaluate(r:Room){
       return preferred.length ? finish(r,shuffle(preferred)[0],'draw') : finish(r,'','none')
     }
     if(r.stage!==2){
+      r.pass=undefined
       r.stage=2
       r.round++ // Reject delayed votes from the previous pass.
       r.deck=shuffle(common)
@@ -96,6 +129,8 @@ function evaluate(r:Room){
     r.phase='runoff'
   }
   if(r.phase!=='runoff')return
+  const common=shared(r)
+  r.tied=[]
   const ballots=r.members.map(p=>p.pick)
   if(ballots.filter(id=>id==='random').length>r.members.length/2)
     return finish(r,shuffle(common)[0],'random')
@@ -123,15 +158,24 @@ export function change(r:Room,a:Action,prepared?:Selection){
   const p=member(r,a.token)
   const isHost=p===r.members[0]
   if(a.type==='sync'){
-    if(Date.now()-p.seen<12000)return {token:p.token,dirty:false}
-    p.seen=Date.now()
-    if(!isHost && Date.now()-r.members[0].seen>90000 && r.members.find(ready)===p){
+    const now=Date.now()
+    const active=r.phase==='voting'||r.phase==='runoff'
+    const expired=active && r.members.some(m=>m!==p && now-m.seen>=75000)
+    if(!expired && now-p.seen<12000)return {token:p.token,dirty:false}
+    p.seen=now
+    if(expired){
+      r.members=r.members.filter(m=>now-m.seen<75000)
+      if(r.members.length<2)clearVotes(r)
+      else evaluate(r)
+    }
+    if(!active && !isHost && now-r.members[0].seen>90000 && r.members.find(ready)===p){
       r.members=[p,...r.members.filter(m=>m!==p)]
     }
     return {token:p.token,dirty:true}
   }
   p.seen=Date.now()
   if(a.type==='leave'||a.type==='remove'){
+    check(r.phase==='waiting'||(a.type==='leave'&&r.phase==='finished'),'La partita è in corso.')
     const target=a.type==='leave'?p:r.members.find(m=>m.id===a.id)
     check(target && (a.type==='leave'||isHost && p!==target))
     r.members=r.members.filter(m=>m!==target)
@@ -148,13 +192,16 @@ export function change(r:Room,a:Action,prepared?:Selection){
     check(r.members.every(ready),'Attendi la riconnessione degli amici o rimuovi chi è offline.')
     clearVotes(r)
     r.round++
-    r.deck=shuffle(pool(r.settings)).slice(0,amount(r.settings))
+    const n=amount(r.settings)*(r.settings.mode==='classic'?r.members.length:1)
+    r.deck=shuffle(pool(r.settings)).slice(0,n)
     if(prepared){
       r.deck=prepared.ids
       r.films=prepared.films
       r.source=prepared.source
     }
-    deal(r)
+    check(r.deck.length,'Nessun film disponibile. Cambia i filtri.')
+    if(r.settings.mode==='classic')personal(r)
+    else deal(r)
   } else if(a.type==='vote'){
     check(a.round===r.round && r.phase==='voting' && typeof a.yes==='boolean' && a.id && (p.order??r.deck)[p.cursor]===a.id,'Il voto non è più necessario.')
     if(a.yes)p.likes.push(a.id)
@@ -177,12 +224,15 @@ export function change(r:Room,a:Action,prepared?:Selection){
 export function view(r:Room,token:string,version:number){
   const me=member(r,token)
   const {code,settings,phase,deck,result,reason,round}=r
+  const finalists=phase==='runoff'?(r.tied?.length?r.tied:shared(r)):[]
+  const order=me.order??deck
+  const visible=new Set([...order.slice(me.cursor,me.cursor+2),...finalists,result])
   return {
     code,version,channel:r.channel,settings,phase,deck:me.order??deck,result,reason,round,me:me.id,cursor:me.cursor,pick:me.pick,
-    stage:r.stage||1,films:r.films||[],source:r.source,
-    finalists:phase==='runoff'?(r.tied?.length?r.tied:shared(r)):[],
+    pass:r.pass,stage:r.stage||1,films:(r.films||[]).filter(f=>visible.has(f.id)),source:r.source,
+    finalists,
     tie:phase==='runoff'&&!!r.tied?.length,
-    people:r.members.map(p=>({id:p.id,name:p.name,online:ready(p),cursor:p.cursor, picked:!!p.pick})),
+    people:r.members.map(p=>({id:p.id,name:p.name,online:ready(p),total:(p.order??deck).length,cursor:p.cursor, picked:!!p.pick})),
   }
 }
 export type Snapshot=ReturnType<typeof view>

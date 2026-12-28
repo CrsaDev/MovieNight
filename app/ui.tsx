@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState, type ReactNode} from 'react'
-import {ArrowDownToLine, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Clapperboard, Heart, ListPlus, LogIn, Plus, Search, Share2, Shuffle, Trash2, Users, X} from 'lucide-react'
+import {ArrowDownToLine, Bookmark, Check, ChevronLeft, ChevronRight, CircleHelp, Clapperboard, Heart, ListPlus, LogIn, Plus, Share2, Shuffle, Trash2, Users, X} from 'lucide-react'
+import {MoviePicker} from './MoviePicker'
 import {fetchMovies} from './api'
 import {isRemote,remember,movies, movieById, byId, normalize, poster, duration, type FilmList, type Movie,watchId} from '../supabase/functions/_shared/lib/catalog'
 
@@ -77,13 +78,13 @@ export function Home({create,join,detail,lists,help}:{create:()=>void;join:()=>v
           <button className="iconBtn" aria-label="Altri film" onClick={()=>move(1)}><ChevronRight/></button>
         </div>
       </div>
-      <div className="shelf">{['','Trending','Disney','Horror','Azione','Avventura','Commedia','Romantico','Fantascienza','Fantasy','Animazione','Thriller','Giallo','Dramma'].map(g=><button key={g} aria-pressed={genre===g} onClick={()=>{setGenre(g);track.current?.scrollTo(0,0)}}>{g||'Tutti'}</button>)}</div>
+      <div className="shelf">{['','Trending','Horror','Azione','Avventura','Commedia','Romantico','Fantascienza','Fantasy','Animazione','Thriller','Giallo','Dramma'].map(g=><button key={g} aria-pressed={genre===g} onClick={()=>{setGenre(g);track.current?.scrollTo(0,0)}}>{g||'Tutti'}</button>)}</div>
       {status==='error'&&<small role="status">{genre==='Trending'?'Trending non disponibile. Riprova tra poco.':'TMDB non disponibile. Puoi sfogliare i titoli salvati.'}</small>}
       {genre==='Trending'&&status==='loading'&&<small role="status">Carico i film della settimana…</small>}
       <div className="posters" ref={track}>{visible.map((m,i)=><button key={m.id} className="poster" onClick={()=>detail(m)} aria-label={m.title}>
         <img src={poster(m.id)} alt={m.title} draggable={false} loading={i<9?'eager':'lazy'}/>
       </button>)}</div>
-      <footer className="tmdbCredit"><a href="https://www.themoviedb.org/" aria-label="The Movie Database"><img src="./tmdb.svg" alt="TMDB"/></a><small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small></footer>
+
     </section>
   </main>
 }
@@ -91,10 +92,11 @@ export function Home({create,join,detail,lists,help}:{create:()=>void;join:()=>v
 export function Guide({start}:{start:()=>void}){
   return <div className="stack guide">
     <div><Users/><div><h3>Riunisci gli amici</h3><p>Crea una stanza, scegli i generi o una lista e condividi il codice. Quando siete almeno in due, chi ha creato la stanza può iniziare.</p></div></div>
-    <div><Heart/><div><h3>Scorri e vota</h3><p>Gli stessi film arrivano in ordine diverso a ciascuno. Scorri a sinistra per tenere un film, a destra per toglierlo. Toccando la locandina leggi la trama. I voti personali restano privati.</p></div></div>
-    <div><Shuffle/><div><h3>Scegliete il film</h3><p>In Classica, se tenete tutti più di un film, li rivedete in un secondo giro. Se restano più finalisti votate un titolo o Casuale. Serve la maggioranza assoluta per sorteggiare. Se due titoli pareggiano decide chi guida la stanza.</p>
-      <p>In Veloce vince il primo film tenuto da tutti. Altrimenti si estrae tra le vostre preferenze. Se avete scartato tutto, in Veloce si pesca dal mazzo e in Classica potete ricominciare.</p></div></div>
+    <div><Heart/><div><h3>Scorri e vota</h3><p>Scorri a sinistra per tenere un film, a destra per toglierlo. Toccando la locandina leggi la trama. I voti personali restano privati.</p></div></div>
+    <div><Shuffle/><div><h3>Scegliete il film</h3><p>In Classica parti con i tuoi film, poi valuti le proposte degli amici che non hai ancora visto. Se più titoli piacciono a tutti, li rivotate al giro 2. Se restano più finalisti votate un titolo o Casuale. Serve la maggioranza assoluta per sorteggiare. Se due titoli pareggiano decide chi guida la stanza.</p>
+      <p>In Veloce vedete gli stessi film in ordine diverso. Vince il primo film tenuto da tutti. Altrimenti si estrae tra le vostre preferenze. Se avete scartato tutto, in Veloce si pesca dal mazzo e in Classica potete ricominciare.</p></div></div>
     <button className="btn primary full" onClick={start}><Plus/> Crea stanza</button>
+    <footer className="tmdbCredit"><a href="https://www.themoviedb.org/" aria-label="The Movie Database"><img src="./tmdb.svg" alt="TMDB"/></a><small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small></footer>
   </div>
 }
 export function Details({m,saved,toggle}:{m:Movie;saved:boolean;toggle:()=>void}){
@@ -120,14 +122,14 @@ export function Details({m,saved,toggle}:{m:Movie;saved:boolean;toggle:()=>void}
 
 export function Lists({lists,save,useList,notice}:{lists:FilmList[];save:(l:FilmList[])=>void;useList:(l:FilmList)=>void;notice:(msg:string)=>void}){
   const [draft,setDraft]=useState<FilmList|null>(null)
-  const [q,setQ]=useState('')
   const [deleting,setDeleting]=useState(false)
   const [error,setError]=useState('')
   const input=useRef<HTMLInputElement>(null)
-  const edit=(l:FilmList|null)=>{setDraft(l);setQ('');setDeleting(false);setError('')}
+  const edit=(l:FilmList|null)=>{setDraft(l);setDeleting(false);setError('')}
   const persist=()=>{
     if(!draft||!draft.name.trim()){setError('Scegli un nome per la lista.');return}
     if(!draft.ids.length&&draft.id!==watchId){setError('Scegli almeno un film.');return}
+    if(draft.ids.length>400){setError('Puoi salvare fino a 400 film per lista.');return}
     const l={...draft,name:draft.name.trim()}
     save(lists.some(f=>f.id===l.id)?lists.map(f=>f.id===l.id?l:f):[...lists,l])
     edit(null)
@@ -153,8 +155,6 @@ export function Lists({lists,save,useList,notice}:{lists:FilmList[];save:(l:Film
     }catch{setError('File non valido. Seleziona una lista JSON esportata da MovieNight.')}
   }
   if(draft){
-    const filtered=[...byId.values()].filter(m=>normalize(m.title+' '+m.director).includes(normalize(q)))
-    const ordered=filtered.slice().sort((a,b)=>Number(draft.ids.includes(b.id))-Number(draft.ids.includes(a.id)))
     return <div className="stack compact">
       <div className="row spread"><button className="textBtn" onClick={()=>edit(null)}>Annulla</button>
         {draft.id!==watchId&&lists.some(l=>l.id===draft.id)&&<button className="textBtn danger" onClick={()=>{
@@ -162,13 +162,12 @@ export function Lists({lists,save,useList,notice}:{lists:FilmList[];save:(l:Film
         }}><Trash2/>{deleting?'Conferma eliminazione':'Elimina'}</button>}
       </div>
       <input maxLength={40} disabled={draft.id===watchId} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder="Nome della lista" aria-label="Nome della lista"/>
-      <label className="search"><Search/><input placeholder="Cerca per titolo o regista" value={q} onChange={e=>setQ(e.target.value)}/></label>
-      <div className="chooser">{ordered.map(m=>{
-        const on=draft.ids.includes(m.id)
-        return <button key={m.id} className="filmRow" aria-pressed={on} onClick={()=>{
-          setError('');setDraft({...draft,ids:on?draft.ids.filter(id=>id!==m.id):[...draft.ids,m.id]})
-        }}><img loading="lazy" src={poster(m.id)} alt=""/><span>{m.title}<small>{m.year} · {m.genres[0]}</small></span>{on?<Check className="accent"/>:<Plus/>}</button>
-      })}{!filtered.length&&<p>Nessun film trovato.</p>}</div>
+      <MoviePicker ids={draft.ids} toggle={id=>{
+        const on=draft.ids.includes(id)
+        if(!on&&draft.ids.length>=400){setError('Puoi aggiungere fino a 400 film per lista.');return}
+        setError('')
+        setDraft({...draft,ids:on?draft.ids.filter(x=>x!==id):[...draft.ids,id]})
+      }}/>
       {error&&<p className="error">{error}</p>}
       <button className="btn primary full" onClick={persist}>Salva lista · {draft.ids.length} film</button>
     </div>

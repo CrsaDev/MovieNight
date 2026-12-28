@@ -2,10 +2,29 @@
 
 [Apri MovieNight](https://crsadev.github.io/MovieNight/) · [Pubblicazioni](https://github.com/CrsaDev/MovieNight/actions/workflows/pages.yml)
 
-Crea una stanza, scegli generi o lista e invita gli amici con il link o il codice a sei caratteri. Si gioca in 2–20, senza registrarsi. Ogni telefono mostra gli stessi film in ordine diverso. Scorri a sinistra per tenere un film e a destra per scartarlo.
+Crea una stanza, scegli generi o lista e invita gli amici con il link o il codice a sei caratteri. Si gioca in 2–20, senza registrarsi. Scorri a sinistra per tenere un film e a destra per scartarlo.
 
-- **Classica** — se ci sono più film approvati da tutti, si ripassano solo quelli. Se restano più candidati si vota. La scelta casuale richiede la maggioranza assoluta. In caso di parità fra film decide chi ospita.
-- **Veloce** — vince il primo titolo piaciuto a tutti. Se manca un accordo si estrae una persona fra chi ha espresso preferenze e poi uno dei suoi film. Se tutti hanno scartato tutto, si pesca dal mazzo.
+- **Classica** — ciascuno riceve 5, 10, 20 o 25 film diversi. Se una lista è corta, la dividiamo equamente e riusiamo un titolo solo se ci sono meno film che persone. Alla fine del primo giro ciascuno valuta le proposte degli amici ancora da vedere. Solo i film approvati da tutti arrivano al secondo giro. Un unico titolo unanime vince subito. Se restano più candidati si vota. La scelta casuale richiede la maggioranza assoluta. In caso di parità fra film decide chi ospita.
+- **Veloce** — tutti ricevono gli stessi titoli in ordine diverso. Vince il primo titolo piaciuto a tutti. Se manca un accordo si estrae una persona fra chi ha espresso preferenze e poi uno dei suoi film. Se tutti hanno scartato tutto, si pesca dal mazzo.
+
+Puoi uscire dalla lobby o tornare alla home dopo il risultato. Una disconnessione durante i voti lascia 75 secondi per riconnetterti. Alla sincronizzazione successiva il gruppo prosegue senza chi manca e il primo giocatore rimasto diventa organizzatore. Se resta una sola persona, si torna nella lobby.
+
+## Catalogo e liste
+
+In **Le mie liste** puoi cercare un titolo o scorrere i film in gruppi di 25. **Selezionati** mostra la tua selezione anche mentre cambi ricerca. Salva fino a 400 titoli per lista.
+
+Il [catalogo privato](./supabase/migrations/20261228144645_movie_pool.sql) usa TMDB Discover diviso per periodi storici. Ogni film richiede una locandina, una trama disponibile in italiano, una durata di almeno un’ora e una data di uscita già raggiunta. La prima selezione richiede almeno 100 voti e una media di 5,5. La seconda include titoli con 40–99 voti e media almeno 6,5. Il campionamento casuale senza ripetizioni favorisce i film più votati e limita il vantaggio oltre 10.000 voti. Trending resta separato. Per le liste puoi cercare su TMDB anche titoli fuori catalogo.
+
+L’importazione sul progetto MovieNight è attiva. Si ripete sette giorni dopo ogni ciclo completato. Ogni lotto richiede un biglietto monouso. In caso di interruzione, Cron rilancia il lavoro dall’ultima pagina salvata. Per **un nuovo progetto** dedicato, dopo la migrazione e il deploy della funzione, sostituisci PROJECT_REF ed esegui una sola volta nel SQL Editor del tuo progetto.
+
+```sql
+update movienight.import_state
+set endpoint = 'https://PROJECT_REF.supabase.co/functions/v1/movienight/refresh', due = now()
+where singleton and endpoint is null;
+select movienight.tick();
+```
+
+Per verificare il numero di film usa `select count(*) from movienight.movies`. Per controllare la prossima esecuzione usa `select cursor_id, due from movienight.import_state`.
 
 ## Pubblicazione
 

@@ -33,7 +33,7 @@ export function Setup({send,busy,error,name,setName,done,editing,settings:s,upda
     {!editing&&<Nickname name={name} setName={setName}/>}
     <fieldset><legend>Modalità</legend>
       <div className="options">
-        <button type="button" aria-pressed={s.mode==='classic'} onClick={()=>change({mode:'classic'})}><span><Heart/>Classica</span><small>Due giri e spareggio</small></button>
+        <button type="button" aria-pressed={s.mode==='classic'} onClick={()=>change({mode:'classic'})}><span><Heart/>Classica</span><small>Film diversi a testa</small></button>
         <button type="button" aria-pressed={s.mode==='fast'} onClick={()=>change({mode:'fast'})}><span><Zap/>Veloce</span><small>Al primo sì di tutti</small></button>
       </div>
     </fieldset>
@@ -58,10 +58,10 @@ export function Setup({send,busy,error,name,setName,done,editing,settings:s,upda
         })}
       </div>}
     </div>
-    {n>0&&<fieldset className="quantity"><legend>Film da votare</legend>
+    {n>0&&<fieldset className="quantity"><legend>{s.mode==='classic'?'Film iniziali a testa':'Film da votare'}</legend>
       <div className="limits">{[5,10,20,25].map(num=>
         <button key={num} type="button" aria-pressed={s.limit===num} onClick={()=>change({limit:num})}>{num}</button>)}</div>
-      {n<s.limit&&<small>La lista contiene {n} film. Li voterete tutti.</small>}
+      {s.list&&s.mode==='classic'?<small>Se la lista è corta, i film vengono divisi tra i giocatori.</small>:n<s.limit&&<small>La lista contiene {n} film. Li voterete tutti.</small>}
     </fieldset>}
     {error&&<p className="error" role="alert">{error}</p>}
     <button className="btn primary full" disabled={busy||(!editing&&!name.trim())||!n}>{editing?<><Check/>Salva modifiche</>:<><Clapperboard/>Crea stanza</>}</button>

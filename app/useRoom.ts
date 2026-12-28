@@ -17,6 +17,7 @@ export function useRoom(notice:(text:string)=>void,openInvite:(code:string)=>voi
   const [session,setSession]=useState<Session|null>(null)
   const [busy,setBusy]=useState(false)
   const locked=useRef(false)
+  const leaving=useRef(false)
   const [offline,setOffline]=useState(false)
   const [error,setError]=useState('')
   const accept=(s:Snapshot)=>{
@@ -56,12 +57,12 @@ export function useRoom(notice:(text:string)=>void,openInvite:(code:string)=>voi
     }
 
     async function poll(){
-      if(stopped)return
+      if(stopped||leaving.current)return
       if(polling){pending=true;return}
       polling=true
       try{
         const data=await request(action)
-        if(stopped)return
+        if(stopped||leaving.current)return
         if(data.room){
           last=Date.now()
           acknowledged=data.room.version
@@ -98,6 +99,7 @@ export function useRoom(notice:(text:string)=>void,openInvite:(code:string)=>voi
   },[session])
   async function send(a:Action){
     if(locked.current)return false
+    leaving.current=a.type==='leave'
     setBusy(true);locked.current=true;setError('')
     const entering=a.type==='create'||a.type==='join'
     try{
@@ -124,7 +126,7 @@ export function useRoom(notice:(text:string)=>void,openInvite:(code:string)=>voi
       if(entering||a.type==='settings')setError(text)
       else notice(text)
       return false
-    }finally{setBusy(false);locked.current=false}
+    }finally{setBusy(false);locked.current=false;leaving.current=false}
   }
   return {room,send,busy,offline,error,clearError:()=>setError(''),restoring:!!session&&!room,clear}
 }

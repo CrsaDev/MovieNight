@@ -12,9 +12,9 @@ export function Players({r,send,busy}:{r:Snapshot;send:Send;busy:boolean}){
     {r.people.map((p,i)=><div className="person" key={p.id}>
       <span className="avatar" style={{'--h':(258+i*77)%360} as CSSProperties}>{p.name[0].toUpperCase()}</span>
       <span className="pname">{p.name}{r.me===p.id&&' (tu)'}{!i&&<Crown size={16}/>}
-        <small>{!p.online?'Offline':r.phase==='voting'?p.cursor+' di '+r.deck.length+' film':r.phase==='runoff'?p.picked?'Ha votato':'Sta scegliendo':!i?'Organizzatore':'In stanza'}</small>
+        <small>{!p.online?'Offline':r.phase==='voting'?p.cursor+' di '+p.total+' film':r.phase==='runoff'?p.picked?'Ha votato':'Sta scegliendo':!i?'Organizzatore':'In stanza'}</small>
       </span>
-      {i>0&&r.people[0].id===r.me&&r.phase!=='finished'&&(
+      {i>0&&r.people[0].id===r.me&&r.phase==='waiting'&&(
         kick===p.id?<div className="row"><button onClick={()=>send({type:'remove',id:p.id})} disabled={busy} className="textBtn danger">Rimuovi</button><button aria-label="Annulla" className="iconBtn" onClick={()=>setKick('')}><X/></button></div>
         :<button className="iconBtn" aria-label={'Rimuovi '+p.name} onClick={()=>setKick(p.id)}><X/></button>
       )}
@@ -44,7 +44,7 @@ function Lobby({r,busy,show,send,notice}:Props){
       <button className="btn secondary full" onClick={invite}><Share2/>Invita amici</button>
     </div>
     <div className="prefs">
-      <div><h3>{s.mode==='classic'?<Heart/>:<Zap/>}{s.mode==='classic'?'Classica':'Veloce'} · {amount(s)} film</h3>
+      <div><h3>{s.mode==='classic'?<Heart/>:<Zap/>}{s.mode==='classic'?'Classica':'Veloce'} · {s.mode==='classic'&&s.list&&s.list.ids.length<s.limit*r.people.length?s.list.ids.length+' film da dividere':amount(s)+' film'+(s.mode==='classic'?' a testa':'')}</h3>
         <p>{s.list?.name||(s.trending?'Trending':s.genres.join(', ')||'Tutti i generi')}</p></div>
       {host&&<button className="iconBtn" aria-label="Modifica stanza" onClick={()=>show('edit')}><SlidersHorizontal/></button>}
     </div>
@@ -53,6 +53,7 @@ function Lobby({r,busy,show,send,notice}:Props){
       <button className="btn primary full" disabled={!enabled||busy} onClick={()=>send({type:'start'})}><Play fill="currentColor"/>Avvia serata</button>
       {!enabled&&<small className="hint">{r.people.length<2?'Servono almeno 2 persone per iniziare.':'In attesa di chi è offline.'}</small>}
     </div>:<p className="center muted">In attesa che {r.people[0].name} avvii la serata…</p>}
+    <button className="textBtn exitRoom" disabled={busy} onClick={()=>show('leave')}><LogOut/>Esci dalla lobby</button>
   </section>
 }
 
@@ -81,11 +82,11 @@ function Voting({r,send,busy,detail,blocked}:Props){
     return ()=>window.removeEventListener('keydown',key)
   })
   if(!id)return <section className="panel stack center waiting">
-    <Glints/><h2>Hai votato tutti i film!</h2><p>Aspettiamo che gli altri finiscano.</p>
+    <Glints/><h2>{r.pass==='confirm'&&!r.deck.length?'Nessuna nuova proposta':'Hai votato tutti i film!'}</h2><p>{r.people.some(p=>!p.online)?'Aspettiamo chi si sta riconnettendo. Dopo 75 secondi la partita prosegue senza chi è offline.':'Aspettiamo che gli altri finiscano.'}</p>
     <Players r={r} send={send} busy={busy}/>
   </section>
   return <section className="voting">
-    <div className="row spread progress"><span>{r.settings.mode==='classic'?'Giro '+r.stage:'Veloce'}</span><span>Film {r.cursor+1} di {r.deck.length}</span></div>
+    <div className="row spread progress"><span>{r.pass==='personal'?'Giro 1 · I tuoi film':r.pass==='confirm'?'Proposte degli amici':r.settings.mode==='classic'?'Giro 2':'Veloce'}</span><span>Film {r.cursor+1} di {r.deck.length}</span></div>
     <div className="bar"><span style={{width:100*(r.cursor+1)/r.deck.length+'%'}}/></div>
     <div className="deck">
       {r.deck[r.cursor+1]&&<img alt="" className="nextCard" src={poster(r.deck[r.cursor+1])}/>}
@@ -143,7 +144,7 @@ const reasons={
   allSkipped:'Avete scartato tutto. Abbiamo sorteggiato un film del giro.',
   none:'Avete scartato tutti i film. Provate a cambiare lista o generi.','':''
 }
-function Result({r,busy,send,detail,toggle,stored}:Props){
+function Result({r,busy,send,detail,toggle,stored,show}:Props){
   const m=movieById(r.result)
   const saved=stored.includes(r.result)
   return <section className="panel center stack result">
@@ -158,14 +159,13 @@ function Result({r,busy,send,detail,toggle,stored}:Props){
       <button className="iconBtn" aria-pressed={saved} aria-label="Salva in Da vedere" onClick={()=>toggle(m.id)}><Bookmark fill={saved?'currentColor':'none'}/></button>
     </div>}
     {r.me===r.people[0].id?<button className="btn primary full" disabled={busy} onClick={()=>send({type:'again'})}><RotateCcw/>Nuovo giro</button>:<small>{r.people[0].name} può avviare un nuovo giro.</small>}
+    <button className="textBtn exitRoom" disabled={busy} onClick={()=>show('leave')}><LogOut/>Torna alla home</button>
   </section>
 }
 export function PlayRoom(props:Props){
-  const {r,show}=props
+  const {r}=props
   return <main className="room">
-    <header className="header wrap"><Brand/><nav>
-      <button className="saved" onClick={()=>show('leave')}><LogOut/>Esci</button>
-    </nav></header>
+    <header className="header wrap"><Brand/></header>
     <div className="stage">
       {r.phase==='waiting'?<Lobby {...props}/>:r.phase==='voting'?<Voting key={r.round+'-'+r.cursor} {...props}/>:r.phase==='runoff'?<Runoff {...props}/>:<Result {...props}/>}
     </div>

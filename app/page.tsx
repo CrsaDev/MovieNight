@@ -26,6 +26,7 @@ export default function App(){
   const notice=(s:string)=>{setToast(s);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),3000)}
   const game=useRoom(notice,c=>{setCode(c);setPage('join')})
   const {room:r,send,busy,error}=game
+  const lastPhase=useRef(r?.phase)
   useEffect(()=>{
     try{
       setName(localStorage.getItem('cineluna.name')||'')
@@ -35,7 +36,13 @@ export default function App(){
     }catch{}
   },[])
   useEffect(()=>{
-    if(!r && (page==='leave'||page==='edit'))setPage(null)
+    if((lastPhase.current==='voting'||lastPhase.current==='runoff')&&r?.phase==='waiting'){
+      done()
+      notice('Sei rimasto da solo. Invita un amico per ricominciare.')
+    }
+    lastPhase.current=r?.phase
+    if(!r && (page==='leave'||page==='edit'||page==='detail'))setPage(null)
+    if(r && (r.phase==='voting'||r.phase==='runoff') && (page==='leave'||page==='lists'))done()
     if(r && r.phase!=='waiting'&&page==='edit')setPage(null)
     if(r?.phase==='finished'||(page==='detail'&&r?.phase==='runoff')){setPage(null);setPrevious(null)}
   },[r?.phase])
@@ -60,13 +67,14 @@ export default function App(){
   }
   const stored=lists[0].ids
   function toggle(id:string){
+    if(!stored.includes(id)&&stored.length>=400){notice('La lista contiene già 400 film.');return}
     const changed=[...lists]
     changed[0]={...lists[0],ids:stored.includes(id)?stored.filter(x=>x!==id):[...stored,id]}
     save(changed)
   }
   const form={busy,error,send,name,setName,done}
   return <>
-    {game.restoring?<div className="restore"><p>Rientro nella stanza…</p><button className="textBtn" onClick={game.clear}>Torna alla home</button></div>:r?
+    {game.restoring?<div className="restore"><p>Rientro nella stanza…</p></div>:r?
       <PlayRoom r={r} busy={busy} blocked={!!page} send={send} detail={detail} notice={notice} stored={stored} toggle={toggle} show={show}/>:
       <Home help={()=>show('help')} create={()=>show('create')} join={()=>show('join')} detail={detail} lists={()=>show('lists')}/>
     }
@@ -80,8 +88,8 @@ export default function App(){
         setPage(r?'edit':'create');setPrevious(null)
       }}/>}
       {page==='detail'&&movie&&<Details m={movie} saved={stored.includes(movie.id)} toggle={()=>toggle(movie.id)}/>}
-      {page==='leave'&&r&&<div className="stack">
-        <p>{r.people.length===1?'Se esci, la stanza verrà chiusa.':(r.me===r.people[0].id?'La stanza passerà a '+r.people[1].name+'. ':'')+(r.phase==='voting'||r.phase==='runoff'?'I tuoi voti verranno rimossi.':'Puoi tornare alla home.')}</p>
+      {page==='leave'&&r&&(r.phase==='waiting'||r.phase==='finished')&&<div className="stack">
+        <p>{r.people.length===1?'Se esci, la stanza verrà chiusa.':(r.me===r.people[0].id?'La stanza passerà a '+r.people[1].name+'. ':'')+'Puoi tornare alla home.'}</p>
         <button className="btn primary full" disabled={busy} onClick={async()=>{if(await send({type:'leave'}))done()}}><LogOut/>Esci dalla stanza</button>
         <button className="textBtn" onClick={close}>Resta qui</button>
       </div>}

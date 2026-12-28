@@ -2,7 +2,7 @@ import {mix} from './mix.ts'
 import {horror} from './horror.ts'
 import {action} from './action.ts'
 import {disney} from './disney.ts'
-export const genres = ['Disney','Commedia','Azione','Avventura','Animazione','Dramma','Romantico','Fantascienza','Thriller','Horror','Fantasy','Giallo'] as const
+export const genres = ['Commedia','Azione','Avventura','Animazione','Dramma','Romantico','Fantascienza','Thriller','Horror','Fantasy','Giallo'] as const
 export type Genre = typeof genres[number]
 export type Movie = { image?:string; id:string; title:string; year:number; minutes:number; genres:Genre[]; director:string; plot:string }
 function film(id:string,title:string,year:number,minutes:number,genres:Genre[],director:string,plot:string): Movie {
@@ -26,7 +26,7 @@ const original = [
   film("everything","Everything Everywhere All at Once",2022,139,["Fantascienza","Azione","Commedia"],"Daniel Kwan e Daniel Scheinert","Tra conti della lavanderia e tensioni in famiglia, Evelyn scopre di poter attingere alle abilità di tutte le altre versioni di sé."),
   film("whiplash","Whiplash",2014,106,["Dramma"],"Damien Chazelle","Un giovane batterista entra nella band più ambita del conservatorio. Il direttore lo spinge fino al limite in nome della perfezione."),
   film("truman","The Truman Show",1998,103,["Commedia","Dramma","Fantascienza"],"Peter Weir","Una luce cade dal cielo e Truman inizia a notare piccole crepe nella tranquillità della sua città. Milioni di persone stanno a guardare."),
-  film("soul","Soul",2020,100,["Disney","Animazione","Fantasy"],"Pete Docter e Kemp Powers","Proprio il giorno del concerto che aspettava da sempre, un insegnante di musica finisce in un luogo dove le anime si preparano alla vita."),
+  film("soul","Soul",2020,100,["Animazione","Fantasy"],"Pete Docter e Kemp Powers","Proprio il giorno del concerto che aspettava da sempre, un insegnante di musica finisce in un luogo dove le anime si preparano alla vita."),
   film("amelie","Il favoloso mondo di Amélie",2001,122,["Romantico","Commedia"],"Jean-Pierre Jeunet","Una cameriera di Montmartre trova una scatola di ricordi e decide di cambiare di nascosto la vita delle persone che incontra."),
   film("inception","Inception",2010,148,["Fantascienza","Azione","Thriller"],"Christopher Nolan","Un ladro specializzato nell’entrare nei sogni riceve un incarico insolito. Questa volta dovrà piantare un’idea nella mente di un erede."),
   film("her","Lei",2013,126,["Romantico","Fantascienza","Dramma"],"Spike Jonze","In una Los Angeles del prossimo futuro, uno scrittore solitario stringe un legame sempre più intimo con la voce del suo nuovo sistema operativo."),
@@ -37,9 +37,9 @@ const original = [
   film("perfect","Perfetti sconosciuti",2016,97,["Commedia","Dramma"],"Paolo Genovese","A cena sette amici mettono i telefoni sul tavolo e promettono di condividere ogni chiamata e messaggio. Quanto possono reggere i loro segreti?"),
   film("paola","C’è ancora domani",2023,118,["Dramma","Commedia"],"Paola Cortellesi","Nella Roma del dopoguerra, Delia si divide tra tanti lavori e una vita familiare difficile. Una lettera le dà il coraggio di fare un piano."),
   film("intouchables","Quasi amici",2011,112,["Commedia","Dramma"],"Olivier Nakache ed Éric Toledano","Un ricco parigino rimasto tetraplegico assume come assistente un ragazzo di periferia. Tra musica e sfide nasce un’amicizia fuori dagli schemi."),
-  film("coco","Coco",2017,105,["Disney","Animazione","Avventura","Fantasy"],"Lee Unkrich e Adrian Molina","Miguel vuole diventare musicista anche se in famiglia la musica è proibita. Durante la festa dei morti parte per un viaggio tra i suoi antenati."),
+  film("coco","Coco",2017,105,["Animazione","Avventura","Fantasy"],"Lee Unkrich e Adrian Molina","Miguel vuole diventare musicista anche se in famiglia la musica è proibita. Durante la festa dei morti parte per un viaggio tra i suoi antenati."),
   film("shutter","Shutter Island",2010,138,["Thriller","Giallo"],"Martin Scorsese","Due agenti federali raggiungono un ospedale psichiatrico su un’isola per indagare sulla scomparsa di una paziente. Una tempesta li blocca lì."),
-  film("luca","Luca",2021,95,["Disney","Animazione","Avventura"],"Enrico Casarosa","Due amici sognano una Vespa e un’estate di libertà in un borgo della Riviera ligure. Devono solo evitare che qualcuno li veda bagnati."),
+  film("luca","Luca",2021,95,["Animazione","Avventura"],"Enrico Casarosa","Due amici sognano una Vespa e un’estate di libertà in un borgo della Riviera ligure. Devono solo evitare che qualcuno li veda bagnati."),
   film("mad","Mad Max • Fury Road",2015,120,["Azione","Avventura","Fantascienza"],"George Miller","Max si allea con Furiosa in una fuga attraverso il deserto, inseguito da un esercito pronto a tutto per riprendersi le fuggitive."),
   film("before","Prima dell’alba",1995,101,["Romantico","Dramma"],"Richard Linklater","Jesse e Céline si conoscono in treno e decidono di scendere a Vienna. Hanno una notte intera per perdersi tra le vie della città."),
   film("getout","Scappa • Get Out",2017,104,["Horror","Thriller"],"Jordan Peele","Chris trascorre il weekend a casa dei genitori della fidanzata. Dietro l’accoglienza fin troppo cordiale si nasconde qualcosa di inquietante."),

@@ -22,3 +22,12 @@ export async function fetchMovies(query:string){
   remember(items)
   return items
 }
+
+export async function listMovies(q:string,offset:number,signal:AbortSignal){
+  const params=new URLSearchParams({q,offset:String(offset)})
+  const response=await api('films?'+params,{signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])})
+  if(!response.ok)throw Error()
+  const page=await response.json() as {items:Movie[];more:boolean}
+  remember(page.items)
+  return page
+}

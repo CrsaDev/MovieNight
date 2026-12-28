@@ -3,6 +3,7 @@ import {prepare} from './tmdb.ts'
 
 export type Row={version:number;expires:number;state:string}
 export type Store={
+  rpc?:import('./postgres.ts').Rpc
   prune:(time:number)=>Promise<void>
   read:(code:string)=>Promise<Row|null>
   write:(code:string,expected:number,value:Row|null,channel:string)=>Promise<boolean>
@@ -28,10 +29,10 @@ export async function execute(store:Store,a:Action,key=''){
     if(!current||current.expires<=Date.now())throw new GameError('Stanza non trovata o scaduta. Controlla il codice.',404)
     const r:Room=JSON.parse(current.state)
     if(a.type==='start'){
-      const settings=JSON.stringify(r.settings)
+      const settings=JSON.stringify([r.settings,r.members.length])
       if(!selection||lastSettings!==settings){
         change(structuredClone(r),a) // Check host and readiness before any API call.
-        selection=await prepare(r.settings,key)
+        selection=await prepare(r.settings,key,r.members.length,store.rpc)
         lastSettings=settings
       }
     }
@@ -49,7 +50,7 @@ export function failure(e:unknown){
   return {error:'Connessione interrotta. Riprova tra poco.',status:503}
 }
 export function parse(raw:unknown){
-  if(typeof raw!=='string'||raw.length>8192)throw new GameError('Richiesta non valida.')
+  if(typeof raw!=='string'||raw.length>16384)throw new GameError('Richiesta non valida.')
   try{
     const a=JSON.parse(raw)
     if(a && typeof a.type==='string')return a as Action

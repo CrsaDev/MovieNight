@@ -14,7 +14,7 @@ async function readAction(request: Request) {
     const { done, value } = await reader.read()
     if (done) return parse(raw + decoder.decode())
     raw += decoder.decode(value, { stream: true })
-    if (raw.length > 8192) {
+    if (raw.length > 16384) {
       await reader.cancel()
       throw new GameError('Richiesta troppo grande.', 413)
     }
@@ -32,7 +32,7 @@ export function endpoint(store: Store, tmdb: string, site = 'https://crsadev.git
       if (request.method === 'OPTIONS') {
         response = new Response(null, { status: 204 })
       } else if (path === 'films' && request.method === 'GET') {
-        response = await catalogResponse(request, tmdb)
+        response = await catalogResponse(request, tmdb, store.rpc)
       } else if (path === 'room' && request.method === 'POST' &&
         request.headers.get('content-type')?.split(';')[0].trim() === 'application/json') {
         response = json(await execute(store, await readAction(request), tmdb))

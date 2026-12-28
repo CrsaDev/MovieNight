@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import type { Row, Store } from '../supabase/functions/_shared/service.ts'
 import { endpoint } from '../supabase/functions/_shared/http.ts'
-import { amount, type Action, type Settings, type Snapshot } from '../supabase/functions/_shared/lib/game'
+import { change, createRoom, amount, type Action, type Settings, type Snapshot } from '../supabase/functions/_shared/lib/game'
 import { movies, genrePool } from '../supabase/functions/_shared/lib/catalog'
 
 function database():Store {
@@ -48,7 +48,8 @@ async function setup(config:Settings=settings,num=2){
   await assert.rejects(b('settings',{settings}))
   const initial=await a('start')
   const other=(await b('sync')).deck
-  assert.deepEqual(initial.deck.toSorted(),other.toSorted())
+  if(config.mode==='classic')assert.ok(initial.deck.every(id=>!other.includes(id)))
+  else assert.deepEqual(initial.deck.toSorted(),other.toSorted())
   if(other.length>1)assert.notEqual(initial.deck[0],other[0])
   assert.deepEqual(other,(await b('sync')).deck)
   assert.equal(initial.phase,'voting')
@@ -79,6 +80,8 @@ test('concurrent votes, private ballots, single match and another round',async()
   const peer=await b('sync')
   assert.ok(!JSON.stringify(peer).match(/"likes"|"token"/))
   await Promise.all([ballot(a,()=>false),ballot(b,()=>true)])
+  assert.equal((await a('sync')).pass,'confirm')
+  await Promise.all([ballot(a,()=>false),ballot(b,()=>true)])
   const end=await b('sync')
   assert.equal(end.result,deck[0]);assert.equal(end.reason,'agreed')
   assert.equal(end.result,(await a('sync')).result)
@@ -99,9 +102,12 @@ test('quick match requires all three players and immediately finishes for everyo
   }
 })
 async function runoff(n:number){
-  const {visitors,initial:{deck,round}}=await setup(settings,n)
+  const {visitors,initial:{round}}=await setup(settings,n)
+  const deck=settings.list!.ids
   await Promise.all(visitors.map(p=>ballot(p,id=>id!==deck[2])))
   const [a,b]=visitors
+  assert.equal((await a('sync')).pass,'confirm')
+  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
   const next=await a('sync')
   assert.equal(next.stage,2)
   assert.deepEqual(next.deck.toSorted(),deck.slice(0,2).toSorted())
@@ -114,6 +120,7 @@ async function runoff(n:number){
 }
 test('second pass can eliminate a finalist',async()=>{
   const {visitors,initial:{deck}}=await setup()
+  await Promise.all(visitors.map(p=>ballot(p,()=>true)))
   await Promise.all(visitors.map(p=>ballot(p,()=>true)))
   await Promise.all(visitors.map(p=>ballot(p,id=>id===deck[1])))
   const end=await visitors[1]('sync')
@@ -171,21 +178,61 @@ test('draw uses positive preferences only; empty ballots allow a fresh round',as
   for(const yes of [true,false]){
     const {visitors:[a,b],initial:{deck,round}}=await setup()
     await Promise.all([ballot(a,id=>yes&&id===deck[1]),ballot(b,()=>false)])
+    if(yes)await ballot(b,()=>false)
     const end=await a('sync')
     assert.equal(end.reason,yes?'draw':'none')
     assert.equal(end.result,yes?deck[1]:'')
   }
 })
-test('leaving transfers control; the last remaining member waits for company',async()=>{
-  const {visitors:[a,b],initial,db}=await setup()
-  await a('leave')
-  const r=await b('sync')
+test('leave and removal are locked during play, lobby exit transfers ownership',async()=>{
+  const {visitors:[a,b],initial}=await setup()
+  await assert.rejects(a('leave'),/in corso/)
+  await assert.rejects(a('remove',{id:initial.people[1].id}),/in corso/)
+  const db=database(),host=client(db),guest=client(db)
+  const {code}=await host('create',{name:'Anna',settings})
+  await guest('join',{code,name:'Luca'})
+  await host('leave')
+  const r=await guest('sync')
   assert.equal(r.people[0].id,r.me)
-  assert.equal(r.phase,'waiting')
-  await b('leave')
-  await assert.rejects(client(db)('join',{code:initial.code,name:'Giulia'}),/non trovata/)
+  await guest('leave')
+  await assert.rejects(client(db)('join',{code,name:'Giulia'}),/non trovata/)
 })
-
+test('disconnect grace, automatic quorum recovery and surviving host',()=>{
+  const r=createRoom('ABCDEF',{type:'create',name:'A',settings})
+  const [a]=r.members
+  const b=change(r,{type:'join',name:'B'}),c=change(r,{type:'join',name:'C'})
+  change(r,{type:'start',token:a.token})
+  a.seen-=60000
+  change(r,{type:'sync',token:b.token})
+  assert.equal(r.members.length,3)
+  a.seen-=16000
+  change(r,{type:'sync',token:b.token})
+  assert.equal(r.members[0].token,b.token)
+  assert.equal(r.phase,'voting')
+  assert.throws(()=>change(r,{type:'sync',token:a.token}))
+  r.members[1].seen-=80000
+  change(r,{type:'sync',token:b.token})
+  assert.equal(r.phase,'waiting')
+  assert.equal(r.members.length,1)
+  assert.throws(()=>change(r,{type:'sync',token:c.token}))
+})
+test('distinct personal decks, unseen proposals, only unanimous titles enter round two',async()=>{
+  const {visitors}=await setup({...settings,list:null},3)
+  const originals=await Promise.all(visitors.map(async p=>(await p('sync')).deck))
+  assert.equal(new Set(originals.flat()).size,15)
+  const picks=originals.map(d=>d[0])
+  await Promise.all(visitors.map(p=>ballot(p,id=>picks.includes(id))))
+  for(const [i,p] of visitors.entries()){
+    const s=await p('sync')
+    assert.deepEqual(s.deck.toSorted(),picks.filter((_,j)=>i!==j).sort())
+  }
+  await Promise.all(visitors.map(p=>ballot(p,id=>id!==picks[2])))
+  for(const p of visitors){
+    const s=await p('sync')
+    assert.equal(s.stage,2)
+    assert.deepEqual(s.deck.toSorted(),picks.slice(0,2).sort())
+  }
+})
 
 test('TMDB weekly and discover, Italian metadata, unique IDs, secret excluded',async t=>{
   const {prepare,catalogResponse}=await import('../supabase/functions/_shared/tmdb.ts')
