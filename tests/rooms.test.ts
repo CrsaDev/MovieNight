@@ -255,3 +255,67 @@ test('TMDB weekly and discover, Italian metadata, unique IDs, secret excluded',a
   assert.equal(calls.at(-1)?.searchParams.get('with_genres'),'27')
   assert.ok(!(await res.text()).includes('mock-private-key'))
 })
+
+test('one private star in classic round one, restored on sync and reset next game',async()=>{
+  const {visitors:[a,b],initial:{deck,round}}=await setup()
+  const star={round,id:deck[0],favorite:true,yes:true}
+  await assert.rejects(a('vote',{...star,yes:false}),/Stella/)
+  await a('vote',star)
+  assert.equal((await a('sync')).starUsed,true)
+  const peer=await b('sync')
+  assert.equal(peer.starUsed,false)
+  assert.ok(!JSON.stringify(peer.people).includes('favorite'))
+  await assert.rejects(a('vote',{...star,id:deck[1]}),/Stella/)
+  await ballot(a,()=>false)
+  await ballot(b,id=>id===deck[1])
+  const second=await b('sync')
+  assert.equal(second.starUsed,undefined)
+  await assert.rejects(b('vote',{...star,id:second.deck[0],round:second.round}),/Stella/)
+  await Promise.all([a,b].map(p=>ballot(p,()=>true)))
+  const end=await a('sync')
+  assert.equal(end.reason,'favorite')
+  assert.equal(end.result,deck[0])
+  assert.equal((await b('sync')).result,end.result)
+  await a('again')
+  assert.equal((await a('start')).starUsed,false)
+  const fast=await setup({...settings,mode:'fast'})
+  await assert.rejects(fast.visitors[0]('vote',{...star,id:fast.initial.deck[0],round:fast.initial.round}),/Stella/)
+})
+
+test('balanced shortlist of 20, including every favorite even at full capacity',()=>{
+  for(const size of [4,20]){
+    const r=createRoom('ABCDEF',{type:'create',name:'A',settings:{...settings,list:null,limit:10}})
+    for(let i=1;i<size;i++)change(r,{type:'join',name:'G'+i})
+    const ids=Array.from({length:size*10},(_,i)=>'film'+i)
+    change(r,{type:'start',token:r.members[0].token},{ids,films:[],source:'local'})
+    const hands=r.members.map(p=>p.order!)
+    for(const [i,p] of r.members.entries()){
+      for(const id of hands[i])change(r,{type:'vote',token:p.token,round:r.round,id,yes:true,favorite:id===hands[i][9]})
+    }
+    assert.equal(r.stage,2)
+    assert.equal(new Set(r.deck).size,20)
+    for(const hand of hands){
+      assert.ok(r.deck.includes(hand[9]))
+      assert.equal(hand.filter(id=>r.deck.includes(id)).length,20/size)
+    }
+  }
+})
+
+test('stars only break ties, a draw excludes leaders with fewer stars',async()=>{
+  for(const scenario of ['votes','stars','draw']){
+    const {visitors,initial:{deck}}=await setup(settings,3)
+    for(const [i,p] of visitors.entries()){
+      const s=await p('sync')
+      for(const id of s.deck)await p('vote',{round:s.round,id,yes:true,
+        favorite:i===2?scenario==='stars'&&id===deck[0]:id===deck[i]})
+    }
+    await Promise.all(visitors.map((p,i)=>ballot(p,id=>scenario!=='votes'||i!==0||id===deck[2])))
+    const end=await visitors[0]('sync')
+    if(scenario==='votes')assert.equal(end.result,deck[2])
+    if(scenario==='stars')assert.equal(end.result,deck[0])
+    if(scenario==='draw'){
+      assert.equal(end.reason,'random')
+      assert.ok(deck.slice(0,2).includes(end.result))
+    }
+  }
+})

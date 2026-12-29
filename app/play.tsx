@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState, type CSSProperties} from 'react'
-import {Bookmark, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, X, Zap} from 'lucide-react'
+import {Bookmark, Copy, Crown, Heart, Info, LogOut, Play, RotateCcw, Share2, SlidersHorizontal, Sparkles, Shuffle, Star, X, Zap} from 'lucide-react'
 import {amount,type Snapshot} from '../supabase/functions/_shared/lib/game'
 import {duration,movieById,poster,type Movie} from '../supabase/functions/_shared/lib/catalog'
 import type {Send} from './useRoom'
@@ -58,24 +58,27 @@ function Lobby({r,busy,show,send,notice}:Props){
 }
 
 function Voting({r,send,busy,detail,blocked}:Props){
-  const [dx,setDx]=useState(0)
+  const first=r.settings.mode==='classic'&&r.stage===1
+  const canStar=first&&!r.starUsed
+  const [{dx,dy},move]=useState({dx:0,dy:0})
   const [flying,setFlying]=useState(false)
-  const start=useRef<number|null>(null)
+  const start=useRef<{x:number;y:number}|null>(null)
   const pending=useRef(false)
   const id=r.deck[r.cursor]
   const m=movieById(id)
-  const vote=async(yes:boolean)=>{
+  const vote=async(yes:boolean,favorite=false)=>{
     if(!id||busy||pending.current||blocked)return
     pending.current=true
     setFlying(true)
-    setDx((yes?-1:1)*window.innerWidth)
-    const result=send({type:'vote',id,yes})
+    move(favorite?{dx:0,dy:-window.innerHeight}:{dx:(yes?-1:1)*window.innerWidth,dy:0})
+    const result=send({type:'vote',id,yes,favorite})
     await Promise.all([result,new Promise(resolve=>setTimeout(resolve,220))])
-    setDx(0);setFlying(false);pending.current=false
+    move({dx:0,dy:0});setFlying(false);pending.current=false
   }
   useEffect(()=>{
     function key(e:KeyboardEvent){
       if(e.repeat||blocked||!id)return
+      if(canStar&&e.key==='ArrowUp'){e.preventDefault();void vote(true,true)}
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();void vote(e.key==='ArrowLeft')}
     }
     window.addEventListener('keydown',key)
@@ -90,36 +93,51 @@ function Voting({r,send,busy,detail,blocked}:Props){
     <div className="bar"><span style={{width:100*(r.cursor+1)/r.deck.length+'%','--previous':r.cursor/(r.cursor+1)} as CSSProperties}/></div>
     <div className="deck">
       {r.deck[r.cursor+1]&&<img alt="" className="nextCard" src={poster(r.deck[r.cursor+1])}/>}
-      <button className={'card'+(flying?' fly':'')} key={id}
+      <button className={'card'+(canStar?' canStar':'')+(flying?' fly':'')} key={id}
         aria-label={'Trama di '+m.title}
-        style={{transform:'translateX('+dx+'px) rotate('+Math.max(-18,Math.min(18,dx*.05))+'deg)',transition:start.current!==null?'none':undefined}}
-        onPointerDown={e=>{if(!e.isPrimary||flying||busy)return;start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}}
-        onPointerMove={e=>{if(start.current!==null&&e.isPrimary)setDx(e.clientX-start.current)}}
-        onPointerUp={e=>{
-          if(start.current===null||!e.isPrimary)return
-          const d=e.clientX-start.current
-          start.current=null
-          if(Math.abs(d)>65)void vote(d<0)
-          else {setDx(0);if(Math.abs(d)<6)detail(m)}
+        style={{transform:'translate('+dx+'px,'+dy+'px) rotate('+Math.max(-18,Math.min(18,dx*.05))+'deg)',transition:start.current!==null?'none':undefined}}
+        onPointerDown={e=>{
+          if(!e.isPrimary||flying||busy||blocked)return
+          start.current={x:e.clientX,y:e.clientY}
+          e.currentTarget.setPointerCapture(e.pointerId)
         }}
-        onPointerCancel={()=>{start.current=null;setDx(0)}}
+        onPointerMove={e=>{
+          if(!start.current||!e.isPrimary)return
+          const x=e.clientX-start.current.x,y=e.clientY-start.current.y
+          move(canStar&&-y>Math.abs(x)?{dx:0,dy:y}:{dx:x,dy:0})
+        }}
+        onPointerUp={e=>{
+          if(!start.current||!e.isPrimary)return
+          const x=e.clientX-start.current.x,y=e.clientY-start.current.y
+          start.current=null
+          if(canStar&&y< -85&&-y>Math.abs(x))void vote(true,true)
+          else if(Math.abs(x)>65&&(!first||Math.abs(x)>=Math.abs(y)))void vote(x<0)
+          else {move({dx:0,dy:0});if(Math.hypot(x,y)<6)detail(m)}
+        }}
+        onPointerCancel={()=>{start.current=null;move({dx:0,dy:0})}}
         onClick={e=>{if(e.detail===0)detail(m)}}>
         <img src={poster(id)} draggable="false" alt=""/>
         <span className="cardInfo"><strong>{m.title}</strong><span>{[m.year,duration(m),m.genres.slice(0,2).join(' / ')].filter(Boolean).join(' · ')}</span><span className="info"><Info/>Leggi la trama</span></span>
+        {dy< -24&&<span className="stamp starStamp">Preferito</span>}
         {Math.abs(dx)>24&&<span className={'stamp '+(dx<0?'y':'n')}>{dx<0?'Tieni':'Togli'}</span>}
       </button>
     </div>
-    <div className="voteButtons">
+    <div className={first?'voteButtons withStar':'voteButtons'}>
       <button className="yes" disabled={busy||flying} onClick={()=>vote(true)}><Heart fill="currentColor"/>Tieni</button>
+      {first&&<button className="favorite" disabled={!canStar||busy||flying} onClick={()=>vote(true,true)}>
+        <Star fill={r.starUsed?'none':'currentColor'}/>{r.starUsed?'Usata':'Preferito'}
+      </button>}
       <button className="no" disabled={busy||flying} onClick={()=>vote(false)}><X/>Togli</button>
     </div>
+    {first&&<small className="center starHint">{r.starUsed?'Preferito scelto per il voto finale':'Scorri in alto per scegliere un solo preferito'}</small>}
     {(r.source==='local'||r.source==='mixed')&&<small className="hint center">{r.source==='local'?'Catalogo locale · TMDB non disponibile':'TMDB e catalogo locale'}</small>}
   </section>
 }
 const reasons={
   quick:'Il primo sì di tutti!',agreed:'Ha messo tutti d’accordo!',
+  favorite:'A parità di sì, ha vinto con più stelle.',
   popular:'Ha ricevuto più sì degli altri film.',
-  random:'Sorteggiato tra i film con più sì, a pari merito.',
+  random:'Sorteggiato a parità di sì e di stelle.',
   draw:'Nessun sì unanime. È uscito a sorte tra i film tenuti.',
   allSkipped:'Avete scartato tutto. Abbiamo sorteggiato un film del giro.',
   none:'Avete scartato tutti i film. Provate a cambiare lista o generi.','':''

@@ -250,6 +250,13 @@ input.codeInput{font-size:1.4rem;letter-spacing:.24em;text-align:center;font-wei
 .voteButtons{gap:14px;margin-top:22px}
 .voteButtons button{flex:1;height:60px;border-radius:20px;border:1px solid;font-weight:750}
 .voteButtons button svg{width:23px;height:23px;stroke-width:2.4}
+.card.canStar{touch-action:pinch-zoom}
+.stamp.starStamp{color:#ffdc89;left:50%;transform:translateX(-50%)}
+.withStar{gap:10px}
+.withStar button{flex-direction:column;gap:3px;font-size:.81rem}
+.voteButtons .favorite{color:#ffdc89;background:#322939;border-color:#ffc86b66}
+.voteButtons .favorite:hover:not(:disabled){background:#493645;border-color:#ffdc89}
+.starHint{margin-top:9px;font-size:.8rem}
 .voteButtons .no{background:#301e32;color:#ff9daf;border-color:#cd678162}
 .voteButtons .yes{background:#bca2ff;color:#160f2b;border-color:#c3abff}
 @media(hover:hover){.voteButtons .yes:hover{background:#cfbcff}.voteButtons .no:hover{background:#41243a}}
